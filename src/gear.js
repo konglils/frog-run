@@ -46,8 +46,7 @@ const gear={
   code:{name:'健康码',effect:'集齐三件',im:codeIcon,color:'#4ff4a2'}
 };
 for(const v of Object.values(gear)){
-  v.shiny=border(v.im,white,1);
-  v.badge=label(v.name,white,1,1,1,false,'#32263f')
+  v.shiny=border(v.im,white,1)
 }
 function pickupSprite(o){
   const a=gear[o.kind],x=o.x,y=Y-o.h+sin(seconds*4+o.x*.014)*2;
@@ -55,6 +54,5 @@ function pickupSprite(o){
   // A gold glint and a white outline distinguish tools from bells.
   center(spark,x-17,y-7,.7+sin(seconds*7)*.2);
   center(twinkle,x+16,y+6,.7+cos(seconds*7)*.2);
-  center(a.shiny,x,y);
-  center(a.badge,x,y-25)
+  center(a.shiny,x,y)
 }

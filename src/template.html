@@ -7,22 +7,24 @@
 <title>奶蛙快跑 · 像素追逐</title>
 <link rel="icon" href="data:,">
 <style>
+@font-face{font-family:"Frog SC";src:url("data:font/woff;base64,__FONT__") format("woff");font-weight:700;font-display:swap}
 * {box-sizing:border-box; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent}
 html,body,main {width:100%;height:100%;margin:0;overflow:hidden;background:#78d3ff;touch-action:none;overscroll-behavior:none}
 main {position:relative;isolation:isolate;}
 #view {position:absolute; inset:0;width:100%;height:100%}
-button {position:absolute;margin:0;border:0;background:none;padding:0;touch-action:manipulation;cursor:pointer;outline:none;transform:translate(-50%,-50%)}
+button {position:absolute;margin:0;border:0;background:none;padding:0;touch-action:manipulation;cursor:pointer;outline:none;transform:none}
+button .caption{image-rendering:auto}
 button:focus-visible {outline:3px dashed white; outline-offset:3px}
 button canvas {width:100%;height:100%;display:block;image-rendering:pixelated;transition:transform .08s}
-@media(hover:hover){button:hover canvas {transform:translateY(-4%) scale(1.045); filter:brightness(1.08)}}
-button:active canvas {transform:translateY(6%) scale(.98)}
+@media(hover:hover){button:hover canvas {transform:translateY(-2px); filter:brightness(1.08)}}
+button:active canvas {transform:translateY(3px)}
 #status {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #safe {position:absolute;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);pointer-events:none}
 </style>
 </head>
 <body>
 <main aria-label="奶蛙快跑">
-<canvas id="view" aria-label="点奶蛙试听。跳过大狗和飞行的叮咚鸡。点一下或按空格跳跃，连点两次二段跳。捡身份证挡撞击，捡雨伞后长按滑翔，捡手机自动吸铃铛。集齐三件加分。双箭头提示二段跳，每十六个铃铛获得一次护盾。无护盾时撞上障碍就会被大白抓住。"></canvas>
+<canvas id="view" aria-label="点奶蛙试听。跳过大狗和飞行的叮咚鸡。点一下或按空格跳跃，连点两次二段跳。只有捡到身份证才能获得护盾，可抵挡一次撞击。捡雨伞后长按滑翔，捡手机自动吸铃铛。集齐三件加分。双箭头提示二段跳，每个铃铛加十分。无护盾时撞上障碍就会被大白抓住。"></canvas>
 <div id="safe"></div><div id="status" role="status"></div>
 </main>
 <script>

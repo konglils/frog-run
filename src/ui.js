@@ -1,30 +1,3 @@
-// Large raised lettering, drawn from the same pixel alphabet as the game.
-function logo(){
-  const letters=label('奶蛙快跑',white,0,0,4);
-  const mask=make(letters.width*3+7,36,()=>{
-    for(let y=0;y<11;y++){
-      const dx=floor((10-y)*.45);
-      for(let k=0;k<=1;k++)c.drawImage(letters,0,y,letters.width,1,dx+k,y*3,letters.width*3,3)
-    }
-  });
-  let data=mask.getContext('2d').getImageData(0,0,mask.width,mask.height).data;
-  let filled=(x,y)=>data[(y*mask.width+x)*4+3]>0;
-  let face=make(mask.width,mask.height,()=>{
-    for(let x=0;x<mask.width;x++)for(let y=0;y<mask.height;y++){
-      if(!filled(x,y))continue;
-      let color=y<11?'#fff076':y<22?'#ffdd36':y<31?'#ffcd1b':'#ffb416';
-      if(!filled(x,y+1))color='#ff8d0a';
-      if(!filled(x,y-2))color='#fff794';
-      if(!filled(x,y-1))color='#fffde0';
-      r(x,y,1,1,color)
-    }
-  });
-  let base=make(mask.width,38,()=>{stamp(tint(mask,'#d04a15'),0,1);stamp(face,0,0)});
-  let shadow=border(base,ink,3,2);
-  return border(shadow,white,2,1)
-}
-const title=logo();
-const tag=label('FROG RUN',white,1,1,3,false,'#30314b');
 const accent=make(12,19,()=>{
   line(3,0,10,5,'#fff',2);r(4,2,5,2,white);r(0,10,8,3,white);line(2,11,9,10,white,2);
   line(5,17,10,15,white,2)
@@ -43,11 +16,20 @@ function bigButton(text,secondary=false){
     r(7,27,92,1,secondary?'#73c4dd':'#ef8217');
     if(!secondary)stamp(playIcon,13,7);
   });
-  return make(212,68,()=>{
-    stamp(base,0,0,2);
-    let txt=label(text,ink,0,0,3,false);
-    for(let i=0;i<2;i++)center(txt,(secondary?106:122)+i,29,2.16);
-  })
+  const im=document.createElement('canvas');
+  im.className='caption';im.caption={base,text,secondary};
+  return im
+}
+function buttonFace(im,w,h){
+  const {base,text,secondary}=im.caption;
+  im.width=round(w*dpr);im.height=round(h*dpr);
+  const target=im.getContext('2d');
+  target.imageSmoothingEnabled=false;
+  target.drawImage(base,0,0,im.width,im.height);
+  target.setTransform(im.width/w,0,0,im.height/h,0,0);
+  const original=c;c=target;
+  writeText(text,(secondary?.5:.58)*w,h*.434,h*.445,ink,null,w*.69,h*.03);
+  c=original
 }
 function smallButton(type){
   return make(22,23,()=>{
@@ -80,7 +62,10 @@ function button(name,aria,im,action){
 function place(name,x,y,w){
   const el=buttons[name],im=el.firstChild;
   el.hidden=false;
-  Object.assign(el.style,{left:x+'px',top:y+'px',width:round(w)+'px',height:round(w*im.height/im.width)+'px'});
+  w=round(w);
+  const h=round(w*(im.caption?34/106:im.height/im.width));
+  if(im.caption)buttonFace(im,w,h);
+  Object.assign(el.style,{left:round(x-w/2)+'px',top:round(y-h/2)+'px',width:w+'px',height:h+'px'});
 }
 function layout(){
   for(let button of Object.values(buttons))button.hidden=true;
@@ -100,8 +85,6 @@ function layout(){
     place('home',sw*.5,sh*.5+panelScale*61,panelScale*84);
   }
 }
-const introTip=label('空格跳跃  再按二段跳',white,1,1,2,false,'#5c2a25');
-const touchTip=label('轻点跳跃  再点二段跳',white,1,1,2,false,'#5c2a25');
 function menuScale(){
   return min(sh/288*1.02,sw/141,(sh*.29-min(ui*1.05,sw/220)*34)/42)
 }
@@ -113,17 +96,19 @@ function menuFrog(time){
   drawCel(portrait?'portrait':'idle',frame,W/2,H*.495+(portrait?54:37)-round(voiceLevel()*4))
 }
 function menuArt(time){
-  const u=ui,mx=sw/2,cy=sh*.495,ty=sh*.205;
+  const u=ui,mx=sw/2,cy=sh*.495,ty=sh*.198;
 
   let level=voiceLevel(),y=cy+round(sin(time*3.5)*3+(previewVoice?4-level*4:0))*u;
   let ts=min(u*1.06,sw/240),subY=ty+ts*34;
-  center(title,mx,ty,ts);
-  stamp(accent,mx-ts*102,ty-ts*7,ts);
-  c.save();c.translate(2*mx,0);c.scale(-1,1);stamp(accent,mx-ts*102,ty-ts*7,ts);c.restore();
-  center(tag,mx,subY,ts*1.02);
-  for(let k of [-1,1]){
-    let a=mx+k*ts*43;
-    r(a-5*ts,subY-ts,10*ts,2*ts,white)
+  const size=round(ts*41);
+  const w=headline('奶蛙快跑',mx,ty,size,true,0,-.085);
+  const tagSize=max(13,round(ts*10.2));
+  const tagWidth=wordWidth('FROG RUN',tagSize)+tagSize*1.68;
+  writeText('FROG RUN',mx,subY,tagSize,white,'#28324b',sw*.6,tagSize*.21);
+  for(const d of [-1,1]){
+    c.save();c.translate(mx,ty);c.scale(d,1);
+    center(accent,-w/2-ts*17,0,ts);
+    r(tagWidth/2+ts*5,subY-ty-ts,ts*10,ts*2,white);c.restore()
   }
   let scale=menuScale();
 
@@ -141,15 +126,17 @@ function menuArt(time){
   for(let [x,dy,s,i] of [[-59,-12,.64,0],[35,-19,.85,1],[-32,20,.54,2],[32,21,.65,3],[-62,19,.48,4],[60,-10,.52,5]]){
     center(i>=4?twinkle:spark,mx+x*scale,cy+dy*scale,scale*s*(.91+.13*sin(i*2+time*4)));
   }
-  let tip=mobile?touchTip:introTip;
-  center(tip,mx,(sh+(Y+12)*zoom)*.5,zoom);
+  bottomHint(mobile?'轻点跳跃  再点二段跳':'空格跳跃  再按二段跳')
 }
 function bestHud(){
-  let safe=document.querySelector('#safe').getBoundingClientRect();
-  let x=pad+safe.left,y=pad+safe.top+size*.5,scale=zoom;
-  center(trophy,x+scale*8,y,scale);
-  let txt=label('最高分',white,1,1,2,false);
-  stamp(txt,x+scale*20,y-7*scale,scale);
-  let score=label(String(best).padStart(4,'0'),gold,1,1);
-  stamp(score,x+scale*63,y-5*scale,scale)
+  const safe=document.querySelector('#safe').getBoundingClientRect();
+  const x=pad+safe.left,y=pad+safe.top+size*.5;
+  const sc=clamp(zoom,1.55,3.4),font=clamp(round(sc*10),15,30);
+  const labelWidth=wordWidth('最高分',font);
+  center(trophy,x+8*sc,y,sc);
+  const left=x+20*sc;
+  writeText('最高分',left+labelWidth/2,y,font);
+  const score=String(best).padStart(4,'0'),points=font*1.16;
+  const scoreW=min(wordWidth(score,points),sw*.32);
+  writeText(score,left+labelWidth+4*sc+scoreW/2,y,points,gold,ink,scoreW+.5)
 }

@@ -38,24 +38,6 @@ const shoutArt=make(480,480,()=>{
     r(x+(y%2)*3,y,2,2,'#0c50bf32')
   }
 });
-function shoutType(str,bright){
-  const face=label(str,white,0,0,3);
-  const art=make(2*face.width,2*face.height,()=>{
-    stamp(face,0,0,2);
-    c.globalCompositeOperation='source-in';
-    const g=c.createLinearGradient(0,0,0,22);
-    g.addColorStop(0,bright?'#ffffb0':'#fffef5');
-    g.addColorStop(.48,bright?'#ffed43':'#fffef5');
-    g.addColorStop(.49,bright?'#ffcd17':'#e5f7fc');
-    g.addColorStop(1,bright?'#ffad0f':'#bce7ff');
-    r(0,0,face.width*2,22,g)
-  });
-  const raised=make(art.width,art.height+1,()=>{
-    stamp(tint(art,bright?'#cd4122':'#5675ba'),0,1);stamp(art,0,0)
-  });
-  return border(border(raised,ink,2,2),white,1)
-}
-const upstairs=shoutType('楼上的',false),comeDown=shoutType('下来搞核酸!',true);
 // Peaks of the eight syllables in the original call.
 const openingBeats=[.26,.50,.71,.96,1.17,1.42,1.66,1.90];
 function drawOpening(){
@@ -67,6 +49,7 @@ function drawOpening(){
   const lift=sin(PI*exit);
   let pulse=0;
   for(const beat of openingBeats)pulse=max(pulse,1-abs(t-beat)/.115);
+  opening.pulse=pulse;
   const open=1-(1-ramp(0,.28))**2,close=smooth(ramp(1.90,2.33));
   const radius=Math.hypot(mx,my)*1.06*min(open,1-close);
   if(radius>1){
@@ -87,24 +70,6 @@ function drawOpening(){
       }
     }
   }
-  function beatText(art,on,cy,limit,tilt){
-    const v=ramp(on,on+.19),shrink=1-smooth(ramp(1.93,2.18));
-    if(!v||!shrink)return;
-    const pop=1-(1-v)**3+.15*sin(v*PI);
-    const z=min(limit,(W-38)/art.width)*pop*(1+.023*pulse);
-    c.save();c.globalAlpha=shrink;
-    c.translate(mx,cy-40*(1-shrink)+(1-v)*8);c.rotate(tilt);
-    center(art,0,0,z);
-    if(art===upstairs){
-      for(let side of [-1,1]){
-        c.save();c.scale(side,1);
-        center(accent,-(art.width/2+11)*z,0,z*.91);c.restore()
-      }
-    }
-    c.restore()
-  }
-  beatText(upstairs,.045,my-94,1.04,-.045);
-  beatText(comeDown,.812,my-50,1.33,-.028);
   const base=my+110;
   const show=smooth(ramp(0,.25))*(1-smooth(ramp(1.84,2.14)));
   if(show>0){
@@ -141,4 +106,30 @@ function drawOpening(){
     if(t>.29)panicMarks(x,y,t,true)
   }else if(t<1.89)drawCel('dash',(t-1.67)*23,x,y);
   else drawCel('launch',min(11,floor((t-1.89)*24)),x,y)
+}
+
+function openingText(){
+  const {t,pulse}=opening;
+  const ramp=(a,b)=>clamp((t-a)/(b-a),0,1);
+  const v=ramp(1.93,2.18),fade=1-v*v*(3-2*v);
+  if(fade<=0)return;
+  function beatText(str,on,offset,scale,bright,angle){
+    const k=ramp(on,on+.19);
+    if(!k)return;
+    const pop=1-(1-k)**3+.12*sin(k*PI);
+    const px=min(zoom*scale,sw/(bright?7.4:6))*(1+.02*pulse)*pop;
+    const y=sh/2+zoom*(offset-40*(1-fade)+(1-k)*8);
+    c.save();c.globalAlpha=fade;
+    const width=headline(str,sw/2,y,px,bright,angle);
+    if(!bright){
+      for(const d of [-1,1]){
+        c.save();c.translate(sw/2,y);c.scale(d,1);
+        center(accent,-width/2-px*.56,0,px/23);
+        c.restore()
+      }
+    }
+    c.restore()
+  }
+  beatText('楼上的',.045,-94,25,false,-.045);
+  beatText('下来搞核酸!',.812,-50,32,true,-.028)
 }

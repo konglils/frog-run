@@ -5,7 +5,8 @@ import wave
 
 base = Path(__file__).parent
 src = base/'src'
-html = (src/'template.html').read_text()
+font = base64.b64encode((base/'fonts'/'frog-sc.woff').read_bytes()).decode()
+html = (src/'template.html').read_text().replace('__FONT__',font)
 with wave.open(str(base/'audio'/'voice.wav'), 'rb') as wav:
     assert wav.getnchannels() == 1 and wav.getsampwidth() == 2
     rate, frames = wav.getframerate(), wav.getnframes()
@@ -44,7 +45,7 @@ for name, spec in sheets.items():
                 n -= batch
         spec.append(base64.b64encode(encoded).decode())
 data += f"\nconst celPalette={json.dumps(list(palette))},celData={json.dumps(sheets)};"
-credits = (base/'audio'/'SOURCES.md').read_text()
-js = '/*\n'+credits+'*/\n'+'\n'.join((src/(file+'.js')).read_text() for file in ('glyphs','art','world','shore','sprites','cels','gear','ui','voices','effects','play','opening','game'))
+credits = (base/'audio'/'SOURCES.md').read_text()+'\n'+(base/'fonts'/'OFL.txt').read_text()
+js = '/*\n'+credits+'*/\n'+'\n'.join((src/(file+'.js')).read_text() for file in ('art','type','world','shore','sprites','cels','gear','ui','voices','effects','play','opening','game'))
 (base/'dist').mkdir(exist_ok=True)
 (base/'dist'/'index.html').write_text(html.replace('/* GAME */',data+'\n'+js))

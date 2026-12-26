@@ -42,7 +42,7 @@ document.addEventListener('webkitfullscreenchange',screenState);
 let canFull=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
 let player,items,fx,seconds,travel,score,rings,points,nextX,wave,buffer,shake,catchTime,newBest;
 let held=false,shield,glide,magnet,kit,sets,toast,reward;
-const glideDuration=3.65,magnetDuration=3.4,shieldCost=16;
+const glideDuration=3.65,magnetDuration=3.4,ringPoints=10;
 let toolIndex,nextTool,jumpIndex=0;
 const startX=()=>round(min(W*.215,124));
 const speed=()=>clamp(W*.426,144,207)+min(148,seconds*3.15)*clamp(W/444,.55,1);
@@ -247,16 +247,8 @@ function hitObstacle(o){
   switchMode('caught')
 }
 function collect(b){
-  b.dead=true;rings++;points+=10;bellSound();
-  puff(b.x,b.h,5,'star');showGain(10);
-  if(rings%shieldCost===0){
-    if(!shield){
-      shield=true;
-      sound('sparkle',.58,1.12);puff(startX(),player.h+23,10,'star')
-    }else{
-      points+=30;showGain(30)
-    }
-  }
+  b.dead=true;rings++;points+=ringPoints;bellSound();
+  puff(b.x,b.h,5,'star');showGain(ringPoints)
 }
 function moveFX(dt){
   for(let f of fx){
@@ -439,17 +431,28 @@ function drawRun(){
   }
   for(let f of fx){
     const v=f.t/f.life;
-    if(f.kind==='label'){
-      c.globalAlpha=min(1,3*v);
-      center(label(f.str,gold),f.x,Y-f.h,.94);c.globalAlpha=1;
-    }else if(f.kind==='star'){
-      center(spark,f.x,Y-f.h,.58*v)
-    }else r(f.x,Y-f.h,3*v,3*v,'#fffcdfae')
+    if(f.kind==='label')continue;
+    if(f.kind==='star')center(spark,f.x,Y-f.h,.58*v);
+    else r(f.x,Y-f.h,3*v,3*v,'#fffcdfae')
+  }
+}
+function worldText(){
+  const sx=sw/W,sy=sh/H;
+  const font=clamp(zoom*10.5,14,30);
+  for(const o of items){
+    if(!kinds.includes(o.kind)||o.x< -30||o.x>W+30)continue;
+    const y=Y-o.h+sin(seconds*4+o.x*.014)*2;
+    writeText(gear[o.kind].name,o.x*sx,(y-25)*sy,font,white,'#32263f')
+  }
+  for(const f of fx){
+    if(f.kind!=='label')continue;
+    c.save();c.globalAlpha=min(1,3*f.t/f.life);
+    writeText(f.str,f.x*sx,(Y-f.h)*sy,font,gold);c.restore()
   }
 }
 function runHud(){
   let safe=document.querySelector('#safe').getBoundingClientRect();
-  const x=safe.left+pad,y=safe.top+pad+size*.5,sc=zoom;
+  const x=safe.left+pad,y=safe.top+pad+size*.5,sc=clamp(zoom,1.47,3.7);
   // The card and bubble already show protection. No second status badge.
   const levels=[Number(shield&&kit.has('id')),glide/glideDuration,magnet/magnetDuration];
   for(let i=0;i<3;i++){
@@ -464,30 +467,32 @@ function runHud(){
       r(cx-sc*6,cy+sc*8.5,sc*12*levels[i],sc*1.4,a.color)
     }
   }
-  let mid=sw/2;
-  center(label(String(score).padStart(4,'0'),white,1,1),mid,y,sc*1.57);
-  const text=label((rings%shieldCost)+'/'+shieldCost,gold);
-  center(bell,mid-sc*16,y+sc*15,sc*.71);
-  center(text,mid+sc*6,y+sc*15,sc);
+  const mid=sw/2,scoreSize=clamp(17*sc,24,58),digits=String(score).padStart(4,'0');
+  writeText(digits,mid,y,scoreSize,white,ink,sw*.29,.5);
+  const count=String(rings),ringFont=clamp(11*sc,15,36);
+  const numWidth=wordWidth(count,ringFont),ringY=y+scoreSize*.84;
+  center(bell,mid-(numWidth+3*sc)/2,ringY,.74*sc);
+  writeText(count,mid+7*sc,ringY,ringFont,gold);
   if(toast){
-    const a=gear[toast.key],msg=label(a.name+'  '+toast.info,white,1,1,1,false,ink);
-    const s=zoom,cy=y+sc*37,len=msg.width+28;
+    const a=gear[toast.key],msg=a.name+'  '+toast.info;
+    const font=clamp(10.5*sc,15,30),icon=font*1.48;
+    const cy=ringY+font*2.1,h=round(font*1.96);
+    const w=min(round(wordWidth(msg,font)+icon+font*2),sw-2*pad);
+    const left=round(mid-w/2),top=round(cy-h/2),edge=max(2,round(font*.11));
     c.save();c.globalAlpha=clamp(toast.ttl*6,0,1);
-    c.translate(round(mid),round(cy));c.scale(s,s);
-    box(-len/2,-10,len,21,5,ink);box(-len/2+1,-9,len-2,18,4,'#2d507a');
-    box(-len/2+2,-8,len-4,15,4,'#315789');
-    center(a.im,10-len/2,0,16/max(a.im.width,a.im.height));
-    center(msg,9,0);c.restore()
+    box(left,top,w,h,round(font*.42),ink);
+    box(left+edge,top+edge,w-2*edge,h-2*edge,round(font*.34),'#25486c');
+    center(a.im,left+font*.64+icon*.5,cy,icon/max(a.im.width,a.im.height));
+    writeText(msg,mid+(icon+font*.5)/2,cy,font,white,null,w-icon-font*1.65);
+    c.restore()
   }
-  const bottomY=(sh+(Y+12)*zoom)/2;
-  let hint=seconds<4?'跳过大狗和叮咚鸡':floor(seconds/5)%2?'集齐三件道具  加分':'收集铃铛  加分';
+  let hint=seconds<4?'跳过大狗和叮咚鸡':floor(seconds/5)%2?'集齐三件道具  加分':'每个铃铛  +'+ringPoints+' 分';
   if(glide>0)hint='按住滑翔  松开降落';
   else if(magnet>0)hint='手机自动吸铃铛';
   if(items.some(o=>o.double&&o.x>startX()-10&&o.x<startX()+speed()*1.65)){
     hint='双箭头  空中再按一次'
   }
-  const txt=label(hint,white,1,1,2,false,'#5c2a25');
-  center(txt,mid,bottomY,zoom)
+  bottomHint(hint)
 }
 const panel=make(166,174,()=>{
   box(0,0,166,174,9,ink);box(2,2,162,167,8,'#e29457');
@@ -500,14 +505,12 @@ function drawPanel(){
   let s=panelScale,mx=sw/2,my=sh/2;
   center(panel,mx,my,s);
   let paused=mode==='pause';
-  center(label(paused?'游戏暂停':'游戏结束',gold,1,1,2),mx,my-60*s,1.68*s);
-  let msg=label('得分',ink,0,0,2);
-  center(msg,mx-32*s,my-22*s,s);center(label(''+score,ink,0),mx+26*s,my-22*s,s*1.36);
+  writeText(paused?'游戏暂停':'游戏结束',mx,my-60*s,19*s,gold,ink,132*s,1.5*s);
+  writeText('得分',mx-32*s,my-22*s,12*s,ink,null);
+  writeText(score,mx+26*s,my-22*s,16*s,ink,null,62*s);
   center(bell,mx-40*s,my-7*s,.84*s);
-  center(label(''+rings,coffee,0),mx-22*s,my-7*s,s);
+  writeText(rings,mx-22*s,my-7*s,10*s,coffee,null,23*s);
   center(trophy,mx+5*s,my-7*s,.86*s);
-  center(label(''+best,coffee,0),mx+29*s,my-7*s,s);
-  if(!paused&&newBest){
-    center(label('新纪录！',white,1,1,1,false,'#c6381b'),mx,my-84*s,s)
-  }
+  writeText(best,mx+31*s,my-7*s,10*s,coffee,null,33*s);
+  if(!paused&&newBest)writeText('新纪录！',mx,my-84*s,12.5*s,white,'#b92424')
 }

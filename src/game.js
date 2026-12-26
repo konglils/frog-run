@@ -5,7 +5,7 @@ function save(key,value){try{localStorage.setItem(key,value)}catch{}}
 function resize(){
   let before=startX(),oldSpeed=mode!=='menu'?speed():1;
   sw=main.clientWidth;sh=main.clientHeight;
-  dpr=min(window.devicePixelRatio||1,3);
+  dpr=window.devicePixelRatio||1;
   view.width=round(sw*dpr);view.height=round(sh*dpr);
   outputView.imageSmoothingEnabled=false;
   zoom=min(sw/222,sh/288);
@@ -76,11 +76,17 @@ function frame(now){
   if(k>0||m>0){
     c.drawImage(scene,round(left)+m-dx,round(top),round(crop)-2*m,round(v),0,0,W,H)
   }
-  c.setTransform(1/zoom,0,0,1/zoom,0,0);
+  // The actor cels and scenery share a pixel grid. Type is drawn only
+  // after this final blit, so glyphs never go through the sprite scaler.
+  outputView.drawImage(scene,0,0,view.width,view.height);
+  const pixels=c;c=outputView;
+  c.save();c.setTransform(view.width/sw,0,0,view.height/sh,0,0);
+  if(opening)openingText();
+  else if(mode==='run'||mode==='pause')worldText();
   if(mode==='menu'){bestHud();menuArt(elapsed)}
   else if(mode==='pause'||mode==='over')drawPanel();
   else if(mode==='run')runHud();
-  outputView.drawImage(scene,0,0,view.width,view.height);
+  c.restore();c=pixels;
   requestAnimationFrame(frame)
 }
 view.addEventListener('pointerdown',e=>{
@@ -114,4 +120,6 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)away()});
 window.addEventListener('blur',away);
 window.addEventListener('pagehide',away);
 window.addEventListener('resize',resize);
+// Repaint static button captions once the bundled face is available.
+if(document.fonts)document.fonts.load('700 18px "Frog SC"','开始游戏').then(layout,()=>{});
 updateSpeaker();resize();requestAnimationFrame(frame);
