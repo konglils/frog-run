@@ -1,0 +1,13 @@
+{
+  "name": "frog-run",
+  "private": true,
+  "scripts": {
+    "test": "node tests/wallet.cjs",
+    "art": "node art/bake.cjs"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "playwright": "1.62.1",
+    "pngjs": "7.0.0"
+  }
+}

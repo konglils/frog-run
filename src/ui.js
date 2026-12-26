@@ -28,7 +28,9 @@ function buttonFace(im,w,h){
   target.drawImage(base,0,0,im.width,im.height);
   target.setTransform(im.width/w,0,0,im.height/h,0,0);
   const original=c;c=target;
-  writeText(text,(secondary?.5:.58)*w,h*.434,h*.445,ink,null,w*.69,h*.03);
+  const x=(secondary?.5:.58)*w,y=h*.434;
+  // One extra column of ink, like the bold captions in the first edition.
+  for(let i of [0,1])writeText(text,x+i*max(1,round(h*dpr/74))/dpr,y,h*.367,ink,null,w*.57,3);
   c=original
 }
 function smallButton(type){
@@ -99,12 +101,11 @@ function menuArt(time){
   const u=ui,mx=sw/2,cy=sh*.495,ty=sh*.198;
 
   let level=voiceLevel(),y=cy+round(sin(time*3.5)*3+(previewVoice?4-level*4:0))*u;
-  let ts=min(u*1.06,sw/240),subY=ty+ts*34;
-  const size=round(ts*41);
-  const w=headline('奶蛙快跑',mx,ty,size,true,0,-.085);
-  const tagSize=max(13,round(ts*10.2));
-  const tagWidth=wordWidth('FROG RUN',tagSize)+tagSize*1.68;
-  writeText('FROG RUN',mx,subY,tagSize,white,'#28324b',sw*.6,tagSize*.21);
+  const ts=min(u*.98,sw/247),subY=ty+ts*36;
+  const w=title.width*ts;
+  center(title,mx,ty,ts);
+  const tagSize=ts*9.4,tagWidth=wordWidth('FROG RUN',tagSize,3);
+  writeText('FROG RUN',mx,subY,tagSize,white,'#30314b',sw*.6,3);
   for(const d of [-1,1]){
     c.save();c.translate(mx,ty);c.scale(d,1);
     center(accent,-w/2-ts*17,0,ts);
@@ -130,13 +131,35 @@ function menuArt(time){
 }
 function bestHud(){
   const safe=document.querySelector('#safe').getBoundingClientRect();
-  const x=pad+safe.left,y=pad+safe.top+size*.5;
-  const sc=clamp(zoom,1.55,3.4),font=clamp(round(sc*10),15,30);
-  const labelWidth=wordWidth('最高分',font);
-  center(trophy,x+8*sc,y,sc);
-  const left=x+20*sc;
-  writeText('最高分',left+labelWidth/2,y,font);
-  const score=String(best).padStart(4,'0'),points=font*1.16;
-  const scoreW=min(wordWidth(score,points),sw*.32);
-  writeText(score,left+labelWidth+4*sc+scoreW/2,y,points,gold,ink,scoreW+.5)
+  const left=pad+safe.left,y=pad+safe.top+size*.5;
+  const sc=clamp(zoom,1.38,3.25);
+  const font=clamp(sc*9.5,15,30),digits=font*1.16;
+  const high=String(best).padStart(4,'0'),money=String(balance);
+  const label=unsaved?'临时':'铃铛';
+  const labelWidth=wordWidth('最高分',font),len=wordWidth(label,font);
+  const valueX=left+21*sc+labelWidth+3*sc;
+  const space=safe.right-pad-size*2.4-valueX;
+  const available=min(space,sw*.34);
+  const highWidth=min(wordWidth(high,digits),available);
+  const moneyWidth=min(wordWidth(money,digits),available);
+  const logoTop=sh*.198-title.height*.5*min(ui*.98,sw/247);
+  const stacked=y+30*sc+4<logoTop;
+  const single=highWidth+33*sc+len+moneyWidth<=space;
+  center(trophy,left+8*sc,y,sc);
+  if(!single&&!stacked){
+    // Short, narrow displays: put both counters on the top line.
+    const maxWidth=(safe.right-pad-size*2.4-left-46*sc)/2;
+    const a=min(highWidth,maxWidth),b=min(moneyWidth,maxWidth);
+    writeText(high,left+20*sc+a/2,y,digits,gold,ink,a);
+    center(bell,left+34*sc+a,y,.94*sc);
+    writeText(money,left+46*sc+a+b/2,y,digits,gold,ink,b);
+    return
+  }
+  writeText('最高分',left+21*sc+labelWidth/2,y,font);
+  writeText(high,valueX+highWidth/2,y,digits,gold,ink,available);
+  const bx=single?valueX+highWidth+17*sc:left+8*sc,by=single?y:y+sc*20;
+  center(bell,bx,by,sc*.94);
+  writeText(label,bx+13*sc+len/2,by,font);
+  const start=single?bx+16*sc+len:valueX;
+  writeText(money,start+moneyWidth/2,by,digits,gold,ink,available)
 }

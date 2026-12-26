@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.wav binary
+*.png binary
+*.woff binary
+*.gz binary
+dist/index.html -diff linguist-generated=true
+fonts/pixel.json -diff linguist-generated=true

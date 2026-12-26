@@ -2,6 +2,29 @@ let ui,pad,size,panelScale,btnWidth,btnY,mobile;
 let mode='menu',best=read('ddBest')||0,muted=!!read('ddMute'),elapsed=0;
 function read(key){try{return +localStorage.getItem(key)}catch{return 0}}
 function save(key,value){try{localStorage.setItem(key,value)}catch{}}
+// Wallet survives a restart. Never derive money from the score or the run tally.
+const bellKey='ddBells';
+let balance=0,unsaved=0;
+function syncBells(){
+  try{
+    const stored=Number(localStorage.getItem(bellKey));
+    balance=(Number.isSafeInteger(stored)&&stored>=0?stored:0)+unsaved;
+    if(unsaved){
+      localStorage.setItem(bellKey,String(balance));
+      unsaved=0
+    }
+  }catch{
+    // Keep earned bells in memory if the browser blocks storage.
+  }
+}
+function earnBell(){
+  balance++;unsaved++;
+  syncBells()
+}
+syncBells();
+window.addEventListener('storage',e=>{if(e.key===bellKey||e.key===null)syncBells()});
+window.addEventListener('pageshow',syncBells);
+window.addEventListener('pagehide',()=>{if(unsaved)syncBells()});
 function resize(){
   let before=startX(),oldSpeed=mode!=='menu'?speed():1;
   sw=main.clientWidth;sh=main.clientHeight;
@@ -120,6 +143,4 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)away()});
 window.addEventListener('blur',away);
 window.addEventListener('pagehide',away);
 window.addEventListener('resize',resize);
-// Repaint static button captions once the bundled face is available.
-if(document.fonts)document.fonts.load('700 18px "Frog SC"','开始游戏').then(layout,()=>{});
 updateSpeaker();resize();requestAnimationFrame(frame);

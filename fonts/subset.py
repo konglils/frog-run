@@ -1,22 +1,23 @@
+"""Rebuild the 11×11 glyph table using Fusion Pixel 12px proportional SC."""
 from pathlib import Path
-from fontTools import subset
-from fontTools.ttLib import TTFont
-import string
-chars=set(string.digits+string.ascii_uppercase+'+ !！。，：×·')
-for p in Path(__file__).resolve().parents[1].joinpath('src').iterdir():
- if p.is_file():
-  chars.update(ch for ch in p.read_text() if '\u4e00'<=ch<='\u9fff')
-font=TTFont('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc',fontNumber=2)
-opt=subset.Options()
-opt.layout_features=[]
-opt.name_IDs=[0,1,2,3,4,5,6,13,14]
-sub=subset.Subsetter(options=opt)
-sub.populate(text=''.join(sorted(chars)))
-sub.subset(font)
-for rec in font['name'].names:
- name={1:'Frog SC',3:'FrogSC-Bold-Subset',4:'Frog SC Bold',6:'FrogSC-Bold'}.get(rec.nameID)
- if name:rec.string=name.encode(rec.getEncoding())
-font.flavor='woff'
-font.save(Path(__file__).with_name('frog-sc.woff'))
-assert not {c for c in chars if ord(c) not in font.getBestCmap()}
-print('embedded font coverage',len(chars))
+import gzip
+import json
+import re
+from PIL import Image, ImageDraw, ImageFont
+
+base = Path(__file__).resolve().parent
+with gzip.open(base / 'fusion-pixel-sc.ttf.gz', 'rb') as fp:
+    font = ImageFont.truetype(fp, 12)
+chars = set('！')
+for p in (base.parent / 'src').glob('*.js'):
+    chars.update(re.findall('[\u4e00-\u9fff]', p.read_text(encoding='utf-8')))
+
+glyphs = {}
+for ch in sorted(chars):
+    im = Image.new('1', (12, 12))
+    ImageDraw.Draw(im).text((0, -3), ch, font=font, fill=1)
+    rows = [sum(1 << x for x in range(11) if im.getpixel((x, y))) for y in range(11)]
+    if not any(rows):
+        raise ValueError(f'Empty glyph for {ch}')
+    glyphs[ch] = rows
+(base / 'pixel.json').write_text(json.dumps(glyphs, ensure_ascii=False, separators=(',', ':'))+'\n', encoding='utf-8')

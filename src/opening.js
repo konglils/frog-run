@@ -108,19 +108,39 @@ function drawOpening(){
   else drawCel('launch',min(11,floor((t-1.89)*24)),x,y)
 }
 
+function shoutType(str,bright){
+  const face=word(str,white,null,3);
+  const art=make(2*face.width,2*face.height,()=>{
+    stamp(face,0,0,2);
+    c.globalCompositeOperation='source-in';
+    const g=c.createLinearGradient(0,0,0,22);
+    g.addColorStop(0,bright?'#ffffb0':'#fffef5');
+    g.addColorStop(.48,bright?'#ffed43':'#fffef5');
+    g.addColorStop(.49,bright?'#ffcd17':'#e5f7fc');
+    g.addColorStop(1,bright?'#ffad0f':'#bce7ff');
+    r(0,0,face.width*2,22,g)
+  });
+  const raised=make(art.width,art.height+1,()=>{
+    stamp(tint(art,bright?'#cd4122':'#5675ba'),0,1);stamp(art,0,0)
+  });
+  return border(border(raised,ink,2,2),white,1)
+}
+const upstairs=shoutType('楼上的',false),comeDown=shoutType('下来搞核酸!',true);
 function openingText(){
   const {t,pulse}=opening;
   const ramp=(a,b)=>clamp((t-a)/(b-a),0,1);
   const v=ramp(1.93,2.18),fade=1-v*v*(3-2*v);
   if(fade<=0)return;
-  function beatText(str,on,offset,scale,bright,angle){
+  function beatText(im,on,offset,scale,bright,angle){
     const k=ramp(on,on+.19);
     if(!k)return;
     const pop=1-(1-k)**3+.12*sin(k*PI);
     const px=min(zoom*scale,sw/(bright?7.4:6))*(1+.02*pulse)*pop;
     const y=sh/2+zoom*(offset-40*(1-fade)+(1-k)*8);
     c.save();c.globalAlpha=fade;
-    const width=headline(str,sw/2,y,px,bright,angle);
+    const scalePx=px/24,width=im.width*scalePx;
+    c.save();c.translate(sw/2,y);c.rotate(angle);
+    center(im,0,0,scalePx);c.restore();
     if(!bright){
       for(const d of [-1,1]){
         c.save();c.translate(sw/2,y);c.scale(d,1);
@@ -130,6 +150,6 @@ function openingText(){
     }
     c.restore()
   }
-  beatText('楼上的',.045,-94,25,false,-.045);
-  beatText('下来搞核酸!',.812,-50,32,true,-.028)
+  beatText(upstairs,.045,-94,25,false,-.045);
+  beatText(comeDown,.812,-50,32,true,-.028)
 }

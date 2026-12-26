@@ -42,7 +42,8 @@ document.addEventListener('webkitfullscreenchange',screenState);
 let canFull=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
 let player,items,fx,seconds,travel,score,rings,points,nextX,wave,buffer,shake,catchTime,newBest;
 let held=false,shield,glide,magnet,kit,sets,toast,reward;
-const glideDuration=3.65,magnetDuration=3.4,ringPoints=10;
+const glideDuration=3.65,magnetDuration=3.4;
+let lastBell=-1;
 let toolIndex,nextTool,jumpIndex=0;
 const startX=()=>round(min(W*.215,124));
 const speed=()=>clamp(W*.426,144,207)+min(148,seconds*3.15)*clamp(W/444,.55,1);
@@ -51,8 +52,8 @@ const result=()=>floor(points);
 function switchMode(m){
   mode=m;layout();
   document.querySelector('#status').textContent={
-    menu:'点击开始游戏',intro:'楼上的，下来搞核酸！',run:'跳过大狗和叮咚鸡，收集身份证、雨伞和手机。空中再点一次可二段跳。',pause:'游戏暂停',
-    caught:'被大白抓住了！',over:'游戏结束，本局得分'+score
+    menu:'铃铛余额'+balance+'，点击开始游戏',intro:'楼上的，下来搞核酸！',run:'跳过大狗和叮咚鸡，收集身份证、雨伞和手机。空中再点一次可二段跳。',pause:'游戏暂停，铃铛余额'+balance,
+    caught:'被大白抓住了！',over:'游戏结束，本局得分'+score+'，获得铃铛'+rings+'，余额'+balance
   }[mode]
 }
 function start(){
@@ -60,6 +61,7 @@ function start(){
   player={h:0,v:0,jumps:0,landing:0};
   items=[];fx=[];
   seconds=travel=score=rings=points=buffer=shake=catchTime=0;
+  lastBell=-1;
   held=shield=newBest=false;glide=magnet=sets=0;
   kit=new Set();toast=reward=null;acc=coastMix=0;
   nextX=0;wave=toolIndex=0;
@@ -175,7 +177,7 @@ function notice(str,x,h){
   fx.push({kind:'label',str,x,h,t:.54,life:.54,vx:0,vy:31})
 }
 function showGain(value){
-  // Combine rapid pickups so the phone never creates a pile of labels.
+  // Merge overlapping score labels from tools and obstacle clears.
   let old=fx.find(f=>f.kind==='label'&&f.str.startsWith('+')&&f.t>.19);
   const x=startX()+31,h=player.h+(glide>0&&player.h>0?55:36);
   if(!old){notice('+'+value,x,h);return}
@@ -247,8 +249,9 @@ function hitObstacle(o){
   switchMode('caught')
 }
 function collect(b){
-  b.dead=true;rings++;points+=ringPoints;bellSound();
-  puff(b.x,b.h,5,'star');showGain(ringPoints)
+  if(b.dead)return;
+  b.dead=true;rings++;earnBell();lastBell=seconds;
+  bellSound();puff(b.x,b.h,5,'star')
 }
 function moveFX(dt){
   for(let f of fx){
@@ -468,11 +471,12 @@ function runHud(){
     }
   }
   const mid=sw/2,scoreSize=clamp(17*sc,24,58),digits=String(score).padStart(4,'0');
-  writeText(digits,mid,y,scoreSize,white,ink,sw*.29,.5);
-  const count=String(rings),ringFont=clamp(11*sc,15,36);
-  const numWidth=wordWidth(count,ringFont),ringY=y+scoreSize*.84;
-  center(bell,mid-(numWidth+3*sc)/2,ringY,.74*sc);
-  writeText(count,mid+7*sc,ringY,ringFont,gold);
+  writeText(digits,mid,y,scoreSize,white,ink,sw*.29);
+  const count=String(balance),ringFont=clamp(10*sc,14,36);
+  const numWidth=min(wordWidth(count,ringFont),sw*.52),ringY=y+scoreSize*.91;
+  const pop=sin(PI*clamp((seconds-lastBell)/.24,0,1));
+  center(bell,mid-(numWidth+4*sc)/2,ringY,(.74+.19*pop)*sc);
+  writeText(count,mid+7*sc,ringY,ringFont,gold,ink,sw*.52);
   if(toast){
     const a=gear[toast.key],msg=a.name+'  '+toast.info;
     const font=clamp(10.5*sc,15,30),icon=font*1.48;
@@ -486,7 +490,7 @@ function runHud(){
     writeText(msg,mid+(icon+font*.5)/2,cy,font,white,null,w-icon-font*1.65);
     c.restore()
   }
-  let hint=seconds<4?'跳过大狗和叮咚鸡':floor(seconds/5)%2?'集齐三件道具  加分':'每个铃铛  +'+ringPoints+' 分';
+  let hint=seconds<4?'跳过大狗和叮咚鸡':floor(seconds/5)%2?'集齐三件道具  加分':'铃铛可跨局累积';
   if(glide>0)hint='按住滑翔  松开降落';
   else if(magnet>0)hint='手机自动吸铃铛';
   if(items.some(o=>o.double&&o.x>startX()-10&&o.x<startX()+speed()*1.65)){
@@ -497,20 +501,23 @@ function runHud(){
 const panel=make(166,174,()=>{
   box(0,0,166,174,9,ink);box(2,2,162,167,8,'#e29457');
   box(2,2,162,163,8,'#fff5cd');box(5,5,156,157,6,'#f3c780');
-  box(6,6,154,155,5,'#fff1c4');r(30,48,106,1,'#f5bd73');
-  r(30,89,106,1,'#f5bd73')
+  box(6,6,154,155,5,'#fff1c4');r(17,40,132,1,'#f5bd73');
+  box(14,73,138,19,4,'#ffdf88')
 });
 function drawPanel(){
   r(0,0,sw,sh,'#1b163589');
   let s=panelScale,mx=sw/2,my=sh/2;
   center(panel,mx,my,s);
   let paused=mode==='pause';
-  writeText(paused?'游戏暂停':'游戏结束',mx,my-60*s,19*s,gold,ink,132*s,1.5*s);
-  writeText('得分',mx-32*s,my-22*s,12*s,ink,null);
-  writeText(score,mx+26*s,my-22*s,16*s,ink,null,62*s);
-  center(bell,mx-40*s,my-7*s,.84*s);
-  writeText(rings,mx-22*s,my-7*s,10*s,coffee,null,23*s);
-  center(trophy,mx+5*s,my-7*s,.86*s);
-  writeText(best,mx+31*s,my-7*s,10*s,coffee,null,33*s);
-  if(!paused&&newBest)writeText('新纪录！',mx,my-84*s,12.5*s,white,'#b92424')
+  writeText(paused?'游戏暂停':'游戏结束',mx,my-64*s,18*s,gold,ink,132*s,2);
+  writeText('本局得分',mx-34*s,my-37*s,11*s,coffee,null,59*s);
+  center(trophy,mx+11*s,my-37*s,.8*s);
+  writeText('最高分',mx+40*s,my-37*s,11*s,coffee,null,42*s);
+  writeText(score,mx-34*s,my-23*s,14*s,ink,null,60*s);
+  writeText(best,mx+33*s,my-23*s,14*s,ink,null,60*s);
+  center(bell,mx-57*s,my-4.5*s,.83*s);
+  writeText('+'+rings,mx-33*s,my-4.5*s,11*s,coffee,null,30*s);
+  writeText(unsaved?'临时':'余额',mx+1*s,my-4.5*s,11*s,coffee,null,25*s);
+  writeText(balance,mx+39*s,my-4.5*s,11*s,ink,null,45*s);
+  if(!paused&&newBest)writeText('新纪录!',mx,my-85*s,12*s,white,'#b92424')
 }
