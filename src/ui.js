@@ -1,36 +1,12 @@
-// Bespoke stacked lettering, shaded from the top edges of each stroke
+// Large raised lettering, drawn from the same pixel alphabet as the game.
 function logo(){
-  let mask=make(146,41,()=>{
-    function mouth(x){
-      r(x,4,17,31,white);c.clearRect(x+6,11,5,16)
+  const letters=label('奶蛙快跑',white,0,0,4);
+  const mask=make(letters.width*3+7,36,()=>{
+    for(let y=0;y<11;y++){
+      const dx=floor((10-y)*.45);
+      for(let k=0;k<=1;k++)c.drawImage(letters,0,y,letters.width,1,dx+k,y*3,letters.width*3,3)
     }
-    mouth(0);r(18,3,25,7,white);r(27,8,8,29,white);r(20,33,14,7,white);
-    mouth(48);
-    // 冬
-    r(74,0,8,6,white);r(74,3,19,6,white);
-    poly(white,76,3,83,5,70,17,66,12);
-    poly(white,85,8,94,7,88,16,78,23,69,27,66,21,76,17,83,12);
-    poly(white,74,13,78,9,87,16,97,20,95,27,83,22);
-    poly(white,77,23,90,27,88,33,75,29);
-    poly(white,74,32,92,36,90,41,72,37);
-    // 又 + 鸟
-    r(101,5,18,7,white);
-    poly(white,112,10,119,10,117,22,111,33,105,39,100,34,106,26,111,17);
-    poly(white,101,16,106,13,122,31,117,36);
-    r(121,4,6,22,white);r(127,0,8,6,white);r(122,4,21,6,white);
-    r(137,9,6,10,white);r(134,15,6,4,white);
-    poly(white,128,12,132,10,136,15,132,18);
-    r(121,20,25,6,white);r(140,25,6,12,white);
-    r(133,34,11,6,white);r(121,29,16,4,white);
   });
-  const raw=mask;
-  mask=make(157,41,()=>{
-    let cuts=[0,18,48,66,98,121,146],gaps=[0,2,4,6,9,11];
-    for(let i=0;i<6;i++){
-      let n=cuts[i+1]-cuts[i];
-      c.drawImage(raw,cuts[i],0,n,41,cuts[i]+gaps[i],0,n,41)
-    }
-  })
   let data=mask.getContext('2d').getImageData(0,0,mask.width,mask.height).data;
   let filled=(x,y)=>data[(y*mask.width+x)*4+3]>0;
   let face=make(mask.width,mask.height,()=>{
@@ -43,16 +19,12 @@ function logo(){
       r(x,y,1,1,color)
     }
   });
-  let base=make(mask.width,44,()=>{stamp(tint(mask,'#e66513'),0,2);stamp(face,0,0)});
+  let base=make(mask.width,38,()=>{stamp(tint(mask,'#d04a15'),0,1);stamp(face,0,0)});
   let shadow=border(base,ink,3,2);
-  let united=make(shadow.width+4,shadow.height+9,()=>{
-    stamp(shadow,0,9);stamp(crest,shadow.width-23,0);
-    r(shadow.width-19,10,14,2,ink)
-  });
-  return border(united,'#fffefa',1,1)
+  return border(shadow,white,2,1)
 }
 const title=logo();
-const tag=label('DING DONG JI',white,1,1,2,false,'#30314b');
+const tag=label('FROG RUN',white,1,1,3,false,'#30314b');
 const accent=make(12,19,()=>{
   line(3,0,10,5,'#fff',2);r(4,2,5,2,white);r(0,10,8,3,white);line(2,11,9,10,white,2);
   line(5,17,10,15,white,2)
@@ -114,9 +86,10 @@ function layout(){
   for(let button of Object.values(buttons))button.hidden=true;
   const safe=document.querySelector('#safe').getBoundingClientRect();
   let right=safe.right-pad-size/2,top=safe.top+pad+size/2;
-  if(mode==='fall')return;
-  place('audio',right-((canFull||mode==='run')?size*1.27:0),top,size);
-  if(mode==='run'||canFull)place(mode==='run'?'pause':'screen',right,top,size);
+  if(mode==='caught')return;
+  const playable=mode==='run'||mode==='intro';
+  place('audio',right-((canFull||playable)?size*1.27:0),top,size);
+  if(playable||canFull)place(playable?'pause':'screen',right,top,size);
   if(mode==='menu'){
     place('start',sw*.5,btnY,btnWidth);
     const unit=menuScale();
@@ -127,26 +100,26 @@ function layout(){
     place('home',sw*.5,sh*.5+panelScale*61,panelScale*84);
   }
 }
-const introTip=label('点击屏幕 或 按空格键跳跃',white,1,1,2,false,'#5c2a25');
+const introTip=label('空格跳跃  再按二段跳',white,1,1,2,false,'#5c2a25');
 const touchTip=label('轻点跳跃  再点二段跳',white,1,1,2,false,'#5c2a25');
 function menuScale(){
-  return min(sh/288*1.06,sw/142,(sh*.29-min(ui*1.05,sw/220)*40)/38)
+  return min(sh/288*1.02,sw/141,(sh*.29-min(ui*1.05,sw/220)*34)/42)
 }
 function menuArt(time){
-  const u=ui,mx=sw/2,cy=sh*.495,ty=sh*.205,runner=bird;
-  const hero=runner.frames[floor(time*(previewVoice?10:5))%4];
+  const u=ui,mx=sw/2,cy=sh*.495,ty=sh*.205,runner=frog;
+  const hero=runner.idle[floor(time*(previewVoice?10:5))%8];
   let level=voiceLevel(),y=cy+round(sin(time*3.5)*3+(previewVoice?4-level*4:0))*u;
-  let ts=min(u*1.05,sw/220),subY=ty+ts*40;
+  let ts=min(u*1.06,sw/240),subY=ty+ts*34;
   center(title,mx,ty,ts);
   stamp(accent,mx-ts*102,ty-ts*7,ts);
   c.save();c.translate(2*mx,0);c.scale(-1,1);stamp(accent,mx-ts*102,ty-ts*7,ts);c.restore();
   center(tag,mx,subY,ts*1.02);
   for(let k of [-1,1]){
-    let a=mx+k*ts*51;
+    let a=mx+k*ts*43;
     r(a-5*ts,subY-ts,10*ts,2*ts,white)
   }
   let scale=menuScale();
-  center(time%3.5>3.36?runner.happy:hero,mx,y,scale);
+  center(time%3.5>3.36?runner.blink[0]:hero,mx,y,scale*.93);
   if(previewVoice){
     for(let i=-2;i<=2;i++){
       const h=round(1+(3-abs(i))*level*3);

@@ -3,7 +3,7 @@ let mode='menu',best=read('ddBest')||0,muted=!!read('ddMute'),elapsed=0;
 function read(key){try{return +localStorage.getItem(key)}catch{return 0}}
 function save(key,value){try{localStorage.setItem(key,value)}catch{}}
 function resize(){
-  let before=startX();
+  let before=startX(),oldSpeed=mode!=='menu'?speed():1;
   sw=main.clientWidth;sh=main.clientHeight;
   dpr=min(window.devicePixelRatio||1,3);
   view.width=round(sw*dpr);view.height=round(sh*dpr);
@@ -20,13 +20,17 @@ function resize(){
   btnY=sh*.712;
   if(mode!=='menu'){
     let shift=startX()-before;
-    for(let item of [...items,...fx])item.x+=shift;
-    nextX+=shift;
+    // Preserve time to the next group when rotating a phone.
+    const scale=speed()/oldSpeed;
+    for(let item of items)item.x=startX()+(item.x-before)*scale;
+    for(let item of fx)item.x+=shift;
+    if(player.impact)player.impact.x+=shift;
+    nextX=startX()+(nextX-before)*scale;
   }
   setupWorld();coast=makeCoast();layout()
 }
 button('start','开始游戏',bigButton('开始游戏'),()=>start());
-button('listen','点小鸡试听完整原声',make(66,60,()=>{}),listen);
+button('listen','点奶蛙试听完整原声',make(66,60,()=>{}),listen);
 setPreview(null);
 button('audio','音效',smallButton(muted?'mute':'sound'),()=>toggleSound());
 button('screen','全屏',smallButton('full'),()=>fullscreen());
@@ -38,7 +42,8 @@ let last=0,acc=0;
 function frame(now){
   const dt=last?clamp((now-last)/1000,0,.074):0;
   last=now;
-  if(mode==='run'||mode==='fall'){
+  if(mode==='intro')advanceOpening(now);
+  else if(mode==='run'||mode==='caught'){
     acc+=dt;
     while(acc>=1/120){
       step(1/120);acc-=1/120;
@@ -47,17 +52,21 @@ function frame(now){
   }
   if(mode!=='pause'&&mode!=='over')elapsed+=dt;
   c.setTransform(dpr*zoom,0,0,dpr*zoom,0,0);
-  let active=mode!=='menu';
+  let active=mode!=='menu'&&!opening;
   if(active&&shake>0)c.translate(round(sin(shake*116)*shake*8),0);
+  c.save();
+  if(mode==='caught'||mode==='over')chaseCamera();
   if(!active||coastMix<1)background(elapsed,active?travel:0);
   if(active&&coastMix>0){
     c.globalAlpha=coastMix;drawCoast(elapsed,travel);c.globalAlpha=1
   }
+  c.restore();
   if(active)drawRun();
+  if(opening)drawOpening();
   c.setTransform(dpr,0,0,dpr,0,0);
-  if(!active){bestHud();menuArt(elapsed)}
+  if(mode==='menu'){bestHud();menuArt(elapsed)}
   else if(mode==='pause'||mode==='over')drawPanel();
-  else runHud();
+  else if(mode==='run')runHud();
   requestAnimationFrame(frame)
 }
 view.addEventListener('pointerdown',e=>{
@@ -71,7 +80,7 @@ document.addEventListener('keyup',e=>{if(jumpKeys.includes(e.code))held=false});
 document.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
   if(e.code==='Escape'||e.code==='KeyP'){
-    if(mode==='run')pause();else if(mode==='pause')resume();
+    if(mode==='run'||mode==='intro')pause();else if(mode==='pause')resume();
     return
   }
   if(e.target instanceof HTMLButtonElement&&(e.code==='Space'||e.code==='Enter'))return;
@@ -79,13 +88,13 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();initAudio();
     if(mode==='run'){held=true;jump()}
     else if(mode==='pause')resume();
-    else if(mode!=='fall')start()
+    else if(mode==='menu'||mode==='over')start()
   }else if(e.code==='KeyM')toggleSound()
 });
 function away(){
   if(mode!=='menu')save('ddBest',best);
-  if(mode==='run')pause();
-  else if(mode!=='pause')stopVoices()
+  if(mode==='run'||mode==='intro')pause();
+  else if(mode!=='pause'){stopVoices();clearEffects()}
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)away()});
 window.addEventListener('blur',away);

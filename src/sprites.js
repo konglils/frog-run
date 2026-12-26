@@ -1,12 +1,3 @@
-function comb(){
-  return border(make(17,9,()=>{
-    oval(4,5,4,3,'#cd2031');oval(9,4,3,4,'#cf2232');oval(14,5,2,3,'#d03131');
-    oval(4,4,3,2,'#ff3935');oval(8,3,3,3,'#ff3935');oval(14,4,2,2,'#ff3935');
-    r(6,1,3,1,'#ff9f7e');r(2,3,2,1,'#ff9f7e')
-  }),ink,2)
-}
-const crest=comb();
-// The two runners are drawn on the same grid so changing character never changes the hit box.
 const snow='#fffefa',creamShade='#f9ede4',lilac='#d7d2e0',slate='#9d9ab3',blueTape='#2280d8';
 function eyes(xs,y,expression){
   for(let x of xs){
@@ -67,7 +58,7 @@ function chick(phase,expression){
     line(55,36+round(reach*.4),60,34+reach,ink,2)
   })
 }
-function suit(phase,expression){
+function suit(phase,expression,arms=true){
   const air=phase<4,f=phase%4,swing=[0,1,0,-1][f],stride=air?1:swing;
   return make(66,60,()=>{
     for(const side of [-1,1]){
@@ -93,6 +84,7 @@ function suit(phase,expression){
       r(23,16,6,1,'#7cd4ff');r(21,18,5,1,'#7cd4ff')
     });
     stamp(border(body,ink,2),9,1);
+    if(!arms)return;
     for(const side of [-1,1]){
       const x=33+side*15,tx=33+side*26;
       const y=air?[18,13,16,20][f]:33+side*swing*6;
@@ -104,10 +96,32 @@ function suit(phase,expression){
     }
   })
 }
-const [bird,guard]=[chick,suit].map(draw=>({
-  frames:Array.from({length:8},(_,i)=>draw(i,'awake')),
-  happy:draw(1,'happy'),dizzy:draw(0,'hurt')
+const guardRun=Array.from({length:4},(_,i)=>suit(i+4,'awake',false));
+const wings=Array.from({length:4},(_,i)=>border(make(24,27,()=>{
+  const h=[1,9,22,12][i];
+  for(let j=0;j<3;j++){
+    const end=h+round((13-h)*j*.25)+j*2;
+    line(16,12,j*3,end,lilac,5);line(16,12,j*3,end,snow,4)
+  }
+  oval(16,14,6,4,snow)
+})));
+const flyingBird=Array.from({length:4},(_,i)=>make(72,64,()=>{
+  stamp(chick(i,'awake'),3,1);stamp(wings[i],4,22);
+  c.save();c.translate(71,19);c.scale(-.77,.9);stamp(wings[i],0,0);c.restore()
 }));
+// The guard's hands are separate so they can wrap around the frog on contact.
+function sleeve(x,y,ex,ey,hx,hy){
+  for(const [w,col] of [[12,ink],[9,lilac],[7,snow]]){
+    const h=w/2;
+    line(x-h,y-h,ex-h,ey-h,col,w);line(ex-h,ey-h,hx-h,hy-h,col,w);
+    oval(round(ex),round(ey),floor(h),floor(h),col)
+  }
+  const dx=hx-ex,dy=hy-ey,d=max(1,Math.hypot(dx,dy));
+  const mx=hx-dx/d*5,my=hy-dy/d*5;
+  line(mx-4*dy/d-1,my+4*dx/d-1,mx+4*dy/d-1,my-4*dx/d-1,blueTape,3);
+  oval(round(hx),round(hy),6,6,ink);oval(round(hx),round(hy),4,4,'#d2f1ff');
+  oval(round(hx)-1,round(hy)-1,3,3,white)
+}
 function pup(frame,style){
   let fur='#b86436',light='#e99542',cream='#fff1bf',shade='#813f2c';
   if(style===1){fur='#6a4a4d';light='#856362';shade='#583c44'}
@@ -149,15 +163,6 @@ owwwyyyyyyyo
 .oooooooooo.
 ....oyyo....
 .....oo.....`,{y:gold,w:white,a:'#ff9514',o:'#aa4c15'}),'#74351c');
-const heart=border(sprite(`
-.rrr..rrr.
-rwwrrrrrrr
-rwrrrrrrrr
-rrrrrrrrrd
-.rrrrrrrd.
-..rrrrrd..
-...rrrd...
-....dd....`,{w:'#ffdabf',r:'#ff4346',d:'#ca233c'}),ink,1,1);
 const trophy=border(sprite(`
 ...aaaaaaaa...
 aaayyyyyyyyaaa

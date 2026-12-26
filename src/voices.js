@@ -1,16 +1,17 @@
 // Each cue refers to one or more regions of the cleaned, mono recording.
 let samples, voiceUntil=0, previewVoice=null;
 const clips=new Map(), speaking=new Set();
+function decodePCM(encoded){
+  const data=atob(encoded),pcm=new Float32Array(data.length/2);
+  for(let i=0;i<pcm.length;i++){
+    let n=data.charCodeAt(i*2)+256*data.charCodeAt(i*2+1);
+    pcm[i]=(n>=32768?n-65536:n)/32768
+  }
+  return pcm
+}
 function getClip(name){
   if(clips.has(name))return clips.get(name);
-  if(!samples){
-    const data=atob(voicePCM);
-    samples=new Float32Array(data.length/2);
-    for(let i=0;i<samples.length;i++){
-      let n=data.charCodeAt(i*2)+256*data.charCodeAt(i*2+1);
-      samples[i]=(n>=32768?n-65536:n)/32768
-    }
-  }
+  if(!samples)samples=decodePCM(voicePCM);
   const parts=voiceRanges[name].map(([a,b])=>samples.subarray(round(a*voiceRate),round(b*voiceRate)));
   const len=parts.reduce((n,part)=>n+part.length,0);
   const clip=audioCtx.createBuffer(1,len,voiceRate);
@@ -30,7 +31,7 @@ function getClip(name){
 function setPreview(voice){
   previewVoice=voice;
   const b=buttons.listen;
-  b.title=voice?'停止试听':'点小鸡试听完整原声';
+  b.title=voice?'停止试听':'点奶蛙试听完整原声';
   b.setAttribute('aria-label',b.title);
   b.setAttribute('aria-pressed',String(!!voice))
 }
@@ -42,7 +43,8 @@ function stopVoices(){
     v.source.stop(t+.022)
   }
   speaking.clear();
-  voiceUntil=0
+  voiceUntil=0;
+  mixEffects()
 }
 // A jump can follow the end of a call. Never stack voices on a double tap.
 function say(name,wait=0,priority=false){
@@ -67,6 +69,7 @@ function say(name,wait=0,priority=false){
   };
   source.start(start);
   voiceUntil=start+clip.duration;
+  mixEffects();
   return true
 }
 function listen(){
