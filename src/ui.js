@@ -117,7 +117,11 @@ function layout(){
   if(mode==='fall')return;
   place('audio',right-((canFull||mode==='run')?size*1.27:0),top,size);
   if(mode==='run'||canFull)place(mode==='run'?'pause':'screen',right,top,size);
-  if(mode==='menu')place('start',sw*.5,btnY,btnWidth);
+  if(mode==='menu'){
+    place('start',sw*.5,btnY,btnWidth);
+    const unit=menuScale();
+    place('listen',sw*.5,sh*.495,66*unit);
+  }
   if(mode==='pause'||mode==='over'){
     place(mode==='over'?'retry':'resume',sw*.5,sh*.5+panelScale*25,panelScale*98);
     place('home',sw*.5,sh*.5+panelScale*61,panelScale*84);
@@ -125,9 +129,13 @@ function layout(){
 }
 const introTip=label('点击屏幕 或 按空格键跳跃',white,1,1,2,false,'#5c2a25');
 const touchTip=label('轻点跳跃  再点二段跳',white,1,1,2,false,'#5c2a25');
+function menuScale(){
+  return min(sh/288*1.06,sw/142,(sh*.29-min(ui*1.05,sw/220)*40)/38)
+}
 function menuArt(time){
-  const u=ui,mx=sw/2,cy=sh*.495,ty=sh*.205,hero=birds[floor(time*5)%4];
-  let y=cy+round(sin(time*3.5)*3)*u;
+  const u=ui,mx=sw/2,cy=sh*.495,ty=sh*.205,runner=bird;
+  const hero=runner.frames[floor(time*(previewVoice?10:5))%4];
+  let level=voiceLevel(),y=cy+round(sin(time*3.5)*3+(previewVoice?4-level*4:0))*u;
   let ts=min(u*1.05,sw/220),subY=ty+ts*40;
   center(title,mx,ty,ts);
   stamp(accent,mx-ts*102,ty-ts*7,ts);
@@ -137,9 +145,20 @@ function menuArt(time){
     let a=mx+k*ts*51;
     r(a-5*ts,subY-ts,10*ts,2*ts,white)
   }
-  let scale=min(sh/288*1.06,sw/132,(cy-subY)/34);
-  center(time%3.5>3.36?closed:hero,mx-2*scale,y,scale);
-  for(let [x,dy,s,i] of [[-47,-9,.94,0],[44,5,1.06,1],[-36,21,.47,2],[34,-22,.65,3],[-55,4,.45,4],[54,-6,.45,5]]){
+  let scale=menuScale();
+  center(time%3.5>3.36?runner.happy:hero,mx,y,scale);
+  if(previewVoice){
+    for(let i=-2;i<=2;i++){
+      const h=round(1+(3-abs(i))*level*3);
+      const x=mx+(32+i*3)*scale;
+      r(x,y-(6+h/2)*scale,2*scale,h*scale,white)
+    }
+  }
+  for(const [art,x,dy,angle,s] of [[cardIcon,-48,7,-.22,.78],[umbrellaIcon,-36,-17,-.38,.72],[mobileIcon,48,4,.25,.88]]){
+    c.save();c.translate(round(mx+x*scale),round(cy+(dy+sin(time*3+x)*2)*scale));
+    c.rotate(angle+sin(time*2+x)*.06);center(art,0,0,s*scale);c.restore()
+  }
+  for(let [x,dy,s,i] of [[-59,-12,.64,0],[35,-19,.85,1],[-32,20,.54,2],[32,21,.65,3],[-62,19,.48,4],[60,-10,.52,5]]){
     center(i>=4?twinkle:spark,mx+x*scale,cy+dy*scale,scale*s*(.91+.13*sin(i*2+time*4)));
   }
   let tip=mobile?touchTip:introTip;

@@ -1,4 +1,3 @@
-const yellow='#ffe234',mid='#ffbd13',dark='#f6930e',shine='#fff58a',orange='#ff8a11';
 function comb(){
   return border(make(17,9,()=>{
     oval(4,5,4,3,'#cd2031');oval(9,4,3,4,'#cf2232');oval(14,5,2,3,'#d03131');
@@ -7,76 +6,108 @@ function comb(){
   }),ink,2)
 }
 const crest=comb();
-function chick(phase,blink,hurt=false){
-  return make(66,56,()=>{
-    const frame=phase%4,up=phase<4,step=frame%2===0;
-    // Tiny orange feet, one kicking forward
-    const foot=border(make(9,7,()=>{
-      r(0,0,4,6,'#ee510e');box(0,2,9,5,1,'#ef5414');r(1,1,3,3,orange);r(1,3,7,2,orange)
-    }),ink,2);
-    c.save();
-    if(up||frame===0){
-      c.translate(32,46);c.scale(-1,1);stamp(foot,0,-3)
-    }else stamp(foot,24,45);
-    c.restore();
-    if(up||frame===2)stamp(foot,39,43);
-    else stamp(foot,37,45);
-    // Scarf tails, fluttering behind the chick
-    stamp(border(make(24,14,()=>{
-      poly('#da2532',24,4,14,3,6,0,0,1,4,5,1,9,9,9,16,12,24,10);
-      poly('#ff4542',24,4,14,3,6,0,0,1,4,5,11,5,18,8,23,7);
-      r(5,1,4,1,'#ff9781')
-    }),ink,2),0,step?29:30);
-    stamp(border(make(37,20,()=>{
-      oval(18,8,17,11,mid);oval(20,6,16,10,yellow);
-      oval(23,9,11,7,shine);r(17,15,12,2,'#fff085')
-    }),ink,2),17,27);
-    stamp(border(make(12,11,()=>{
-      oval(5,5,6,5,mid);oval(6,4,6,3,yellow);r(8,2,3,1,shine)
-    }),ink,2),48,up&&step?24:29);
-    stamp(border(make(37,10,()=>{
-      oval(18,4,18,5,'#b51e2e');oval(18,3,18,4,'#ff3c2e');
-      r(22,5,9,1,'#ff7757');r(16,6,5,1,'#ff7757')
-    }),ink,1),17,29);
-    // Round face with egg-yellow shading
-    const head=make(43,31,()=>{
-      oval(21,16,21,15,mid);oval(21,14,19,14,yellow);
-      box(2,12,40,17,6,mid);box(4,10,38,18,7,yellow);
-      r(8,27,30,2,yellow);r(14,29,20,1,yellow);
-      r(5,22,4,3,yellow);r(38,12,2,6,'#ffe844');
-      poly('#fff46b',5,18,6,11,11,5,17,2,29,2,33,4,18,5,11,9);
-      r(10,7,5,2,'#fffbc5');r(14,5,4,2,'#fffbc5');r(8,10,2,2,'#fffbc5');
-      for(let x of [16,34]){
-        if(hurt){
-          line(x-1,13,x+3,17,ink,2);line(x+3,13,x-1,17,ink,2)
-        }else if(blink){
-          r(x-1,16,6,2,ink);r(x,15,4,1,ink);
-        }else{
-          box(x-1,12,6,9,2,ink);r(x,13,2,2,'#fff');r(x+2,18,2,1,'#9e4d30')
-        }
-      }
-      box(9,20,7,4,1,'#ff8961');box(36,20,6,4,1,'#ff8961');
-      r(10,21,3,1,'#ffb07f');r(37,21,2,1,'#ffb07f');
-      box(22,18,12,6,2,ink);box(23,20,10,7,2,ink);r(25,23,6,2,'#ff553a');
-      r(26,25,4,1,'#ff8a39');box(24,19,8,3,1,'#ff8b17');r(25,19,5,1,'#ffce43');
+// The two runners are drawn on the same grid so changing character never changes the hit box.
+const snow='#fffefa',creamShade='#f9ede4',lilac='#d7d2e0',slate='#9d9ab3',blueTape='#2280d8';
+function eyes(xs,y,expression){
+  for(let x of xs){
+    if(expression==='hurt'){
+      line(x-2,y-2,x+2,y+2,ink,2);line(x+2,y-2,x-2,y+2,ink,2)
+    }else if(expression==='happy'){
+      r(x-2,y-1,5,2,ink);r(x-3,y,2,2,ink);r(x+2,y,2,2,ink)
+    }else{
+      box(x-2,y-2,4,5,1,'#231f2c');r(x-1,y-1,1,1,white)
+    }
+  }
+}
+function chick(phase,expression){
+  const air=phase<4,f=phase%4,swing=[0,1,0,-1][f],tilt=air?1:swing;
+  return make(66,60,()=>{
+    // Feet swing in opposite directions.
+    for(const side of [-1,1]){
+      const x=side<0?27:39,x2=x+tilt*side*6,y=53-(side*tilt<0?3:0);
+      const foot=make(19,12,()=>{
+        line(x-x2+8,0,8,y-48,'#ff9417',3);
+        box(side*tilt<0?3:7,y-48,9,4,2,'#ed671a');r(side*tilt<0?4:8,y-48,6,2,'#ffb22e')
+      });
+      stamp(border(foot,ink,2),x2-10,46)
+    }
+    // Single sweeping silhouette, from the tail through the long neck.
+    const shape=make(56,52,()=>{
+      const plumage=(dx,dy,col)=>{
+        oval(24+dx,36+dy,19,13,col);
+        poly(col,5+dx,36+dy,5+dx,28+dy,7+dx,21+dy,9+dx,21+dy,15+dx,28+dy,26+dx,28+dy,35+dx,32+dy);
+        oval(33+dx,18+dy,11,10,col);
+        box(22+dx,17+dy,23,22,4,col);
+        oval(31+dx,35+dy,12,12,col)
+      };
+      plumage(0,0,lilac);
+      plumage(0,-2,creamShade);
+      oval(25,35,17,10,snow);
+      poly(snow,6,32,7,21,10,25,15,28,26,28,33,37,15,40);
+      oval(33,17,11,11,snow);box(23,17,21,19,3,snow);
+      oval(34,31,9,10,snow);
+      r(22,18,2,10,creamShade);r(23,28,2,4,creamShade);
+      r(41,26,2,6,'#ffefdc');
+      // Dark dot eyes and short amber beak.
+      eyes([29,40],17,expression);
+      box(30,23,10,5,2,'#da7615');
+      box(30,21,10,5,2,'#f79900');box(32,19,6,6,2,'#ffb600');
+      r(33,20,3,2,'#ffdc46');r(31,24,7,1,'#ffaf13');
+      if(air&&f%2){r(32,26,6,2,'#852c20');r(33,27,4,1,'#f57736')}
     });
-    stamp(border(head,ink,2),13,5);
-    stamp(crest,24,0);
-    r(29,10,12,2,yellow);r(29,9,8,1,yellow);
-    r(25,37,25,3,'#bc1e32');r(27,37,22,2,'#ff3330');r(40,37,7,1,'#ff9264');r(27,40,21,1,ink);
-    // Wing with three rounded feathers
-    const wing=border(make(17,14,()=>{
-      oval(10,7,7,6,mid);oval(4,3,4,3,mid);oval(5,7,4,3,mid);oval(8,10,4,3,mid);
-      oval(9,6,7,5,yellow);oval(4,2,4,2,yellow);oval(4,6,3,2,yellow);
-      r(2,1,4,1,shine);r(6,2,3,1,shine)
-    }),ink,2);
-    if(up&&step)stamp(wing,7,22);
-    else if(!step)stamp(wing,8,26);
-    else {c.save();c.translate(11,46);c.scale(1,-1);stamp(wing,0,0);c.restore()}
+    stamp(border(shape,ink,2),5,1);
+    // Oval red comb with a bright curved highlight.
+    oval(41,7,6,7,ink);oval(41,7,4,6,'#ad1728');oval(40,6,3,5,'#ed1632');
+    r(39,3,3,2,'#ff7580');r(38,5,1,2,'#ff7880');
+    // Thin black arms like the ones holding the phone in the video.
+    const reach=air?[-6,-11,-7,-3][f]:swing*6;
+    line(33,36,25,37+round(reach*.4),ink,2);
+    line(25,37+round(reach*.4),20,39+reach,ink,2);
+    line(50,36,55,36+round(reach*.4),ink,2);
+    line(55,36+round(reach*.4),60,34+reach,ink,2)
   })
 }
-const birds=Array.from({length:8},(_,i)=>chick(i,false));
-const closed=chick(0,true),dizzy=chick(0,false,true);
+function suit(phase,expression){
+  const air=phase<4,f=phase%4,swing=[0,1,0,-1][f],stride=air?1:swing;
+  return make(66,60,()=>{
+    for(const side of [-1,1]){
+      const x=33+side*(8+stride*4),y=53-(side*stride<0?3:0);
+      line(x,45,x,y,ink,10);line(x+1,46,x+1,y,snow,8);
+      box(x-3,y-2,13,8,3,ink);box(x-1,y,9,4,2,lilac);box(x,y,8,3,1,snow);
+      r(x,y-2,9,2,blueTape)
+    }
+    const body=make(44,52,()=>{
+      oval(21,34,18,16,lilac);
+      oval(21,31,18,16,creamShade);oval(23,30,16,15,snow);
+      oval(22,17,15,16,lilac);oval(23,16,14,15,snow);
+      r(9,18,27,13,snow);
+      line(6,37,24,41,blueTape,2);line(24,41,37,38,blueTape,2);
+      line(8,19,25,23,blueTape,2);line(25,23,36,20,blueTape,2);
+      line(24,21,25,41,blueTape,2);r(24,42,2,8,'#226eb2');
+      r(22,1,3,6,blueTape);r(24,2,1,4,'#75ceff');
+      box(11,6,25,14,5,slate);box(12,7,23,11,4,'#5f4a47');
+      box(13,8,21,9,4,'#ffdbac');eyes([18,29],12,expression);
+      poly('#225d91',13,15,23,12,34,15,30,20,25,23,19,22,15,19);
+      poly('#49aff9',14,16,23,13,33,16,30,19,25,22,17,19);
+      line(17,15,23,13,'#b9efff',1);line(23,13,31,15,'#b9efff',1);
+      r(23,16,6,1,'#7cd4ff');r(21,18,5,1,'#7cd4ff')
+    });
+    stamp(border(body,ink,2),9,1);
+    for(const side of [-1,1]){
+      const x=33+side*15,tx=33+side*26;
+      const y=air?[18,13,16,20][f]:33+side*swing*6;
+      line(x-4,21,tx-4,y-3,ink,10);oval(tx,y,5,6,ink);
+      line(x-2,23,tx-2,y-1,lilac,7);
+      line(x-2,22,tx-2,y-2,snow,6);
+      line(tx-side*4-1,y-3,tx-side*4+1,y+3,blueTape,2);
+      oval(tx,y,3,4,creamShade);oval(tx,y-1,3,3,snow)
+    }
+  })
+}
+const [bird,guard]=[chick,suit].map(draw=>({
+  frames:Array.from({length:8},(_,i)=>draw(i,'awake')),
+  happy:draw(1,'happy'),dizzy:draw(0,'hurt')
+}));
 function pup(frame,style){
   let fur='#b86436',light='#e99542',cream='#fff1bf',shade='#813f2c';
   if(style===1){fur='#6a4a4d';light='#856362';shade='#583c44'}

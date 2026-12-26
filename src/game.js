@@ -23,9 +23,11 @@ function resize(){
     for(let item of [...items,...fx])item.x+=shift;
     nextX+=shift;
   }
-  setupWorld();layout()
+  setupWorld();coast=makeCoast();layout()
 }
 button('start','开始游戏',bigButton('开始游戏'),()=>start());
+button('listen','点小鸡试听完整原声',make(66,60,()=>{}),listen);
+setPreview(null);
 button('audio','音效',smallButton(muted?'mute':'sound'),()=>toggleSound());
 button('screen','全屏',smallButton('full'),()=>fullscreen());
 button('pause','暂停游戏',smallButton('pause'),()=>pause());
@@ -47,7 +49,10 @@ function frame(now){
   c.setTransform(dpr*zoom,0,0,dpr*zoom,0,0);
   let active=mode!=='menu';
   if(active&&shake>0)c.translate(round(sin(shake*116)*shake*8),0);
-  background(elapsed,active?travel:0);
+  if(!active||coastMix<1)background(elapsed,active?travel:0);
+  if(active&&coastMix>0){
+    c.globalAlpha=coastMix;drawCoast(elapsed,travel);c.globalAlpha=1
+  }
   if(active)drawRun();
   c.setTransform(dpr,0,0,dpr,0,0);
   if(!active){bestHud();menuArt(elapsed)}
@@ -58,8 +63,11 @@ function frame(now){
 view.addEventListener('pointerdown',e=>{
   if(e.button!==0||!e.isPrimary)return;
   e.preventDefault();
-  if(mode==='run'){initAudio();jump()}
+  if(mode==='run'){initAudio();held=true;jump()}
 });
+for(const event of ['pointerup','pointercancel'])window.addEventListener(event,()=>{held=false});
+const jumpKeys=['Space','ArrowUp','KeyW','Enter'];
+document.addEventListener('keyup',e=>{if(jumpKeys.includes(e.code))held=false});
 document.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
   if(e.code==='Escape'||e.code==='KeyP'){
@@ -67,16 +75,17 @@ document.addEventListener('keydown',e=>{
     return
   }
   if(e.target instanceof HTMLButtonElement&&(e.code==='Space'||e.code==='Enter'))return;
-  if(['Space','ArrowUp','KeyW','Enter'].includes(e.code)){
+  if(jumpKeys.includes(e.code)){
     e.preventDefault();initAudio();
-    if(mode==='run')jump();
+    if(mode==='run'){held=true;jump()}
     else if(mode==='pause')resume();
     else if(mode!=='fall')start()
   }else if(e.code==='KeyM')toggleSound()
 });
 function away(){
   if(mode!=='menu')save('ddBest',best);
-  if(mode==='run')pause()
+  if(mode==='run')pause();
+  else if(mode!=='pause')stopVoices()
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)away()});
 window.addEventListener('blur',away);

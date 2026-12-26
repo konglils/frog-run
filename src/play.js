@@ -1,4 +1,4 @@
-// Synthesized arcade effects. Unlock audio on the first user action.
+// All sound is from the uploaded voice track. Controls are silent.
 let audioCtx,output;
 function initAudio(){
   if(muted)return;
@@ -7,27 +7,8 @@ function initAudio(){
       audioCtx=new (window.AudioContext||window.webkitAudioContext)();
       output=audioCtx.createGain();output.gain.value=.65;output.connect(audioCtx.destination);
     }
-    if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+    if(mode!=='pause'&&audioCtx.state!=='running')audioCtx.resume().catch(()=>{});
   }catch{}
-}
-function chirp(hz,end,duration,gain,wave='sine',delay=0){
-  if(!audioCtx||!output||muted)return;
-  const start=audioCtx.currentTime+delay;
-  const osc=audioCtx.createOscillator(),mag=audioCtx.createGain();
-  osc.type=wave;osc.frequency.setValueAtTime(hz,start);osc.frequency.exponentialRampToValueAtTime(end,start+duration);
-  mag.gain.setValueAtTime(.0001,start);mag.gain.exponentialRampToValueAtTime(gain,start+.009);
-  mag.gain.exponentialRampToValueAtTime(.0001,start+duration);
-  osc.connect(mag);mag.connect(output);osc.start(start);osc.stop(start+duration+.01)
-}
-function ding(first){
-  const hz=first?1170:870;
-  chirp(hz,hz,.47,.21);chirp(hz*2.5,hz*2.5,.17,.048)
-}
-function bark(){
-  for(let i of [0,.17]){
-    chirp(220,80,.15,.12,'sawtooth',i);chirp(395,130,.15,.095,'triangle',i+.015);
-    chirp(92,70,.17,.14,'square',i+.015)
-  }
 }
 function updateSpeaker(){
   let el=buttons.audio;
@@ -37,8 +18,8 @@ function updateSpeaker(){
 }
 function toggleSound(){
   muted=!muted;save('ddMute',Number(muted));initAudio();
+  if(muted)stopVoices();
   if(output)output.gain.value=muted?0:.65;
-  if(!muted)ding(true);
   updateSpeaker()
 }
 function screenState(){
@@ -60,56 +41,85 @@ document.addEventListener('fullscreenchange',screenState);
 document.addEventListener('webkitfullscreenchange',screenState);
 let canFull=!!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
 let player,items,fx,lives,seconds,travel,score,rings,boost,hit,points,nextX,wave,buffer,shake,fallTime,newBest;
+let held=false,shield,glide,magnet,kit,sets,toast,reward;
+const glideDuration=5.8,magnetDuration=5.5;
+let callIndex=0,jumpIndex=0;
+const rushDuration=3.75,rushLines=['chant','chantAlt'];
 const startX=()=>round(min(W*.215,124));
 const speed=()=>clamp(W*.39,136,193)+min(115,seconds*1.65)*clamp(W/410,.67,1);
 const result=()=>floor(points);
 function switchMode(m){
   mode=m;layout();
   document.querySelector('#status').textContent={
-    menu:'点击开始游戏',run:'跳过大狗，收集铃铛。空中再点一次可二段跳。',pause:'游戏暂停',
+    menu:'点击开始游戏',run:'跳过大狗和大白，收集身份证、雨伞和手机。空中再点一次可二段跳。',pause:'游戏暂停',
     over:'游戏结束，本局得分'+score
   }[mode]
 }
 function start(){
+  stopVoices();callIndex=jumpIndex=0;
   player={h:0,v:0,jumps:0,squish:0};
   items=[];fx=[];lives=3;
   seconds=travel=score=rings=boost=hit=points=buffer=shake=fallTime=0;
-  newBest=false;
-  nextX=startX()+speed()*2.65;wave=0;
-  for(let i=0;i<3;i++)items.push({kind:'bell',x:startX()+speed()*(1.02+i*.21),h:17});
+  held=shield=newBest=false;glide=magnet=sets=0;
+  kit=new Set();toast=reward=null;acc=coastMix=0;
+  nextX=startX()+speed()*4.40;wave=0;
+  for(let time of [.56,.78,1.98,2.19])items.push({kind:'bell',x:startX()+speed()*time,h:17});
+  items.push({kind:'id',x:startX()+speed()*1.4,h:22});
   spawn();switchMode('run');
-  chirp(365,1150,.27,.18,'triangle')
+  say('chick');
 }
 function pause(){
   if(mode!=='run')return;
-  switchMode('pause');chirp(470,270,.16,.1)
+  held=false;switchMode('pause');
+  if(audioCtx)audioCtx.suspend().catch(()=>{})
 }
 function resume(){
   if(mode!=='pause')return;
-  last=performance.now();switchMode('run');chirp(270,470,.16,.1)
+  last=performance.now();switchMode('run');initAudio()
 }
 function home(){
-  save('ddBest',best);switchMode('menu');chirp(400,260,.13,.12)
+  stopVoices();save('ddBest',best);switchMode('menu')
 }
 function finish(){
   switchMode('over');
-  chirp(375,68,.65,.25,'triangle')
+  if(!document.hidden&&document.hasFocus())say('intro',.1,true);
 }
+// Each stretch has a tool to chase, plus a low or high arc of bells.
 function spawn(){
   while(nextX<W+200){
-    let b=speed(),a=nextX;
-    let pattern=wave%7;
-    let pair=wave>=8&&(pattern===1||pattern===5);
-    let height=pattern===2||pattern===5?140:87;
-    items.push({kind:'dog',x:a-(pair?22:0),warn:false,style:wave%3});
-    if(pair)items.push({kind:'dog',x:a+22,warn:true,style:(wave+1)%3,quiet:true});
-    for(let i=-1;i<=1;i++)items.push({kind:'bell',x:a+i*b*.193,h:height-abs(i)*15});
-    if(pattern===4||pattern===6){
-      for(let j=0;j<3;j++)items.push({kind:'bell',x:a+b*(.88+j*.17),h:16});
-      nextX+=b*2.17
-    }else{
-      nextX+=b*(max(pair?1.52:1.21,1.65-seconds*.006)+Math.random()*.28)
+    const b=speed(),a=nextX,slot=wave%6;
+    const item=kinds[(wave+1)%3];
+    const low=slot===1||slot===3||slot===5;
+    const tricky=wave>=4&&wave%4===0;
+    const pathH=tricky?136:88;
+    const addBell=(offset,h)=>items.push({kind:'bell',x:a+b*offset,h});
+    function obstacle(at,kind,pair=false){
+      const x=a+b*at;
+      items.push({kind,x:x-(pair?21:0),warn:false,style:wave%3});
+      if(pair)items.push({kind:'dog',x:x+21,warn:true,quiet:true,style:(wave+1)%3})
     }
+    items.push({kind:item,x:a,h:low?22:pathH});
+    const first=low?1.03:0;
+    const second=first+(wave<2?1.9:1.53+Math.random()*.38);
+    obstacle(first,slot===2||slot===5?'guard':'dog');
+    if(!low){
+      addBell(-.24,pathH-20);addBell(.24,pathH-20)
+    }else{
+      addBell(first-.21,69);addBell(first,89);addBell(first+.21,69)
+    }
+    const paired=wave>=3&&slot%3===0;
+    obstacle(second,slot===0||slot===3||slot===4?'guard':'dog',paired);
+    const high=slot===1||slot===4;
+    for(let i=-1;i<=1;i++)addBell(second+i*.21,(high?137:89)-abs(i)*17);
+    // A trail to follow with the umbrella. The next path runs along the ground.
+    if(slot===0){
+      addBell(.69,78);addBell(1.13,65)
+    }else if(!low&&wave>=2){
+      const third=second+1.38+Math.random()*.25;
+      obstacle(third,slot===2?'dog':'guard');
+      addBell(third,90)
+    }
+    nextX+=b*(4.44+Math.random()*.16);
     wave++
   }
 }
@@ -122,6 +132,27 @@ function puff(x,h,n,type){
 function notice(str,x,h){
   fx.push({kind:'label',str,x,h,t:.54,life:.54,vx:0,vy:31})
 }
+function showGain(value){
+  // Combine rapid pickups so the phone never creates a pile of labels.
+  let old=fx.find(f=>f.kind==='label'&&f.str.startsWith('+')&&f.t>.19);
+  const x=startX()+31,h=player.h+(glide>0&&player.h>0?55:36);
+  if(!old){notice('+'+value,x,h);return}
+  old.str='+'+(Number(old.str)+value);
+  old.h=clamp(old.h,h,h+14);
+  old.t=old.life
+}
+// Leave the next beat free if the upcoming bells can start a rush.
+function rushAhead(inAir){
+  let needed=10-rings%10;
+  if(needed>3)return false;
+  const px=startX(),reach=speed()*.91+21;
+  for(const o of items){
+    if(o.kind!=='bell'||o.dead||o.x<px-21||o.x>px+reach)continue;
+    if(!inAir&&o.h>39)continue;
+    if(--needed===0)return true
+  }
+  return false
+}
 function jump(){
   let p=player;
   if(p.jumps>=2){
@@ -132,18 +163,61 @@ function jump(){
   let again=p.jumps===2;
   p.v=again?350:370;
   p.squish=-.11;
-  chirp(again?580:370,again?1450:1000,.21,.18,'triangle');
+  if(!again&&!boost&&!rushAhead(true)&&!toolAhead(.87))say(jumpIndex++%2?'chick':'chickAlt',.21);
   puff(startX()-5,p.h+4,again?9:6,again?'star':'dust')
 }
-function hitDog(o){
+function takeTool(o){
+  o.dead=true;
+  const key=o.kind;
+  if(kit.size===3)kit.clear();
+  points+=30;kit.add(key);
+  puff(o.x,o.h,14,'star');
+  showGain(30);
+  if(key==='id')shield=true;
+  if(key==='umbrella')glide=glideDuration;
+  if(key==='phone')magnet=magnetDuration;
+  // Only a pickup can trigger these three original voice cuts.
+  say(key,.04,true);
+  toast={key,ttl:1.85,info:gear[key].effect};
+  if(kit.size===3){
+    sets++;
+    const healed=lives<3;
+    lives=min(3,lives+1);
+    points+=100;
+    // Finish the last item's line before the all-clear call.
+    reward={delay:1.9,healed};
+    say('code',2.02)
+  }
+}
+function gearStep(dt){
+  const beach=sets%2===1;
+  if(!reward)coastMix=clamp(coastMix+(beach?1:-1)*dt*2,0,1);
+  glide=max(0,glide-dt);magnet=max(0,magnet-dt);
+  if(toast&&(toast.ttl-=dt)<=0){
+    if(toast.key==='code')kit.clear();
+    toast=null
+  }
+  if(reward&&(reward.delay-=dt)<=0){
+    toast={key:'code',ttl:1.68,info:reward.healed?'回血  +100':'集齐三件  +100'};
+    reward=null;
+    puff(startX(),player.h+25,24,'star')
+  }
+}
+function hitObstacle(o){
   if(boost>0){
-    points+=20;notice('+20',o.x,34);puff(o.x,20,10,'star');
-    chirp(115,700,.18,.15,'square');o.dead=true;
+    points+=20;showGain(20);puff(o.x,20,10,'star');
+    o.dead=true;
     return
   }
   if(hit>0)return;
+  if(shield){
+    shield=false;hit=.55;shake=.09;o.dead=true;
+    notice('抵挡！',startX(),52);puff(o.x,24,14,'star');
+    return
+  }
   lives--;hit=1.5;shake=.24;
-  chirp(181,54,.34,.22,'sawtooth');puff(startX(),18,11,'ouch');
+  say(lives%2?'ouchAlt':'ouch',.10);
+  puff(startX(),18,11,'ouch');
   if(lives===0){
     fallTime=0;player.v=240;switchMode('fall')
   }else{
@@ -152,13 +226,16 @@ function hitDog(o){
 }
 function collect(b){
   b.dead=true;rings++;points+=10;
-  ding(rings%2===1);
   puff(b.x,b.h,5,'star');
-  notice('+10',b.x,b.h+15);
+  showGain(10);
   if(rings%10===0){
-    boost=3.6;
-    chirp(535,2000,.5,.19,'triangle')
+    boost=rushDuration;
+    if(!toolAhead(2.0))say(toolAhead(4.1)?'chickTwice':rushLines[(rings/10-1)%rushLines.length],.18)
   }
+}
+function toolAhead(secondsAhead){
+  const distance=(speed()+secondsAhead)*(secondsAhead+.18*min(boost,secondsAhead));
+  return items.some(o=>kinds.includes(o.kind)&&!o.dead&&o.x>=startX()-20&&o.x-startX()<distance+25)
 }
 function moveFX(dt){
   for(let f of fx){
@@ -180,7 +257,10 @@ function step(dt){
   let dx=b*dt*(boost>0?1.18:1);
   travel+=dx;nextX-=dx;
   points+=dt*5;
-  p.v-=925*dt;p.h+=p.v*dt;
+  gearStep(dt);
+  p.v-=925*dt;
+  if(glide>0&&p.h>0)p.v=max(p.v,held?-16:-158);
+  p.h+=p.v*dt;
   p.squish*=Math.pow(.0004,dt);
   boost=max(0,boost-dt);hit=max(0,hit-dt);buffer=max(0,buffer-dt);
   if(p.h<=0){
@@ -196,10 +276,26 @@ function step(dt){
     o.x-=dx;
     let diff=o.x-startX();
     if(o.kind==='bell'){
-      if((abs(diff)<21&&abs(p.h+14-o.h)<25)||(boost>0&&abs(diff)<28&&abs(p.h+14-o.h)<55))collect(o);
+      let dy=p.h+16-o.h;
+      if(magnet>0&&abs(diff)<128&&abs(dy)<156)o.pulled=true;
+      if(o.pulled){
+        // Chase the bird even as its height or scroll speed changes.
+        o.x+=dx;
+        const dist=Math.hypot(o.x-startX(),dy);
+        const k=min(1,(b+420)*dt/max(1,dist));
+        o.x+=(startX()-o.x)*k;o.h+=dy*k;
+        diff=o.x-startX();dy=p.h+16-o.h
+      }
+      if((abs(diff)<21&&abs(dy)<25)||(boost>0&&abs(diff)<28&&abs(dy)<55))collect(o)
+    }else if(kinds.includes(o.kind)){
+      if(abs(diff)<25&&abs(p.h+18-o.h)<(boost?55:34))takeTool(o)
     }else{
-      if(!o.warn&&diff<b*.85){o.warn=true;if(!boost)bark()}
-      if(abs(diff)<24&&p.h<21)hitDog(o);
+      if(!o.warn&&diff<b*1.22){
+        o.warn=true;
+        if(o.kind==='dog'&&!boost&&!rushAhead(p.h>0)&&!toolAhead(.85))say(callIndex++%2?'dogAlt':'dog',.40)
+      }
+      const tall=o.kind==='guard';
+      if(abs(diff)<(tall?25:24)&&p.h<(tall?36:21))hitObstacle(o);
       if(mode==='fall')break
     }
   }
@@ -212,40 +308,72 @@ function step(dt){
   }
   if(mode==='fall')save('ddBest',best)
 }
-const bubble=border(make(50,21,()=>{
-  box(0,0,50,17,3,white);
-  poly(white,21,16,29,16,22,21);
-  center(label('大狗叫!',ink,0,0,2),25,9,1)
-}),ink,1,1);
+function warning(str){
+  const txt=label(str,ink,0,0,2),w=txt.width+9;
+  return border(make(w,21,()=>{
+    box(0,0,w,17,3,white);poly(white,w/2-4,16,w/2+4,16,w/2-3,21);
+    center(txt,w/2,9)
+  }),ink,1,1)
+}
+const bubble=warning('大狗叫!'),guardBubble=warning('大白!');
 const emptyHeart=tint(heart,'#375272');
 const heroShadow=make(34,7,()=>oval(16,3,16,3,'#52322275'));
+const barrier=make(52,52,()=>{
+  oval(26,26,25,25,'#0d9cf7');oval(26,26,24,24,'#c6fbff');
+  c.globalCompositeOperation='destination-out';oval(26,26,22,22,'#fff');
+  c.globalCompositeOperation='source-over';
+  oval(26,26,22,22,'#2adbff30');r(9,12,3,6,white);r(11,10,4,3,white);
+  r(14,8,6,3,white);r(42,34,2,5,white)
+});
 function drawRun(){
   const px=startX(),t=seconds,lift=clamp(H/288,1,1.42);
-  for(let o of items){
-    if(o.kind==='dog'){
-      center(heroShadow,o.x,Y+1,1.15);
-      let row=floor(t*11)%4;
-      center(dogs[o.style][row],o.x,Y-14-(row%2),1);
-      if(o.warn&&!o.quiet&&o.x-px>speed()*.40&&!boost)center(bubble,o.x,Y-46)
-    }else{
-      let v=sin(t*5+o.x*.05);
+  for(const o of items){
+    if(o.kind==='dog'||o.kind==='guard'){
+      const tall=o.kind==='guard',row=floor(t*(tall?6:11))%4;
+      center(heroShadow,o.x,Y+1,tall?1.3:1.15);
+      if(tall){
+        const pose=o.warn&&o.x>px-22?(row===1?guard.happy:guard.frames[row]):guard.frames[4+row];
+        center(pose,o.x,Y-23-row%2,.80)
+      }else center(dogs[o.style][row],o.x,Y-14-(row%2));
+      if(o.warn&&!o.quiet&&o.x-px>speed()*.4&&!boost){
+        center(tall?guardBubble:bubble,o.x,Y-(tall?57:46),tall?.80:1)
+      }
+    }else if(o.kind==='bell'){
+      const v=sin(t*5+o.x*.05);
+      if(o.pulled)center(twinkle,o.x+9,Y-o.h*lift,.62);
       center(bell,o.x,Y-o.h*lift+v*1.6);
       if(v>.45)center(twinkle,o.x-6,Y-o.h*lift-6,.47)
-    }
+    }else pickupSprite(o,lift)
   }
   let p=player;
   center(heroShadow,px,Y+1,clamp(1-p.h/140,.42,1));
-  let sprite=hit>1.15||mode==='fall'?dizzy:birds[(p.h>0?0:4)+floor(t*12)%4];
+  let sprite=hit>1.15||mode==='fall'?bird.dizzy:bird.frames[(p.h>0?0:4)+floor(t*12)%4];
   if(hit===0||floor(hit*11)%2===0||mode==='fall'){
-    let scale=.60;
-    let y=Y-p.h*lift-(p.h===0?floor(t*12)%2:0);
+    const y=Y-p.h*lift-(p.h===0?floor(t*12)%2:0);
     if(boost>0){
-      oval(px,round(y-15),22,22,'#fff34666');
-      for(let i=0;i<5;i++)center(spark,px+cos(i*1.26+t*5)*22,y-15+sin(i*1.26+t*5)*22,.57)
+      oval(px,round(y-18),26,25,'#fff34666');
+      for(let i=0;i<5;i++)center(spark,px+cos(i*1.26+t*5)*26,y-18+sin(i*1.26+t*5)*26,.67)
     }
-    c.save();c.translate(round(px),round(y-15));
+    if(shield)center(barrier,px,y-18,1+.025*sin(t*6));
+    const flying=glide>0&&p.h>0&&mode!=='fall';
+    if(flying){
+      const top=y-47+sin(t*6);
+      line(px+7,y-17,px,top,ink,3);line(px+8,y-17,px+1,top,gold,1);
+      center(canopy,px,top-3,held?1.75:1.38)
+    }
+    c.save();c.translate(round(px),round(y-18));
     if(mode==='fall')c.rotate(-fallTime*6);
-    stamp(sprite,-21*(1+p.squish),-19+33*p.squish,scale*(1+p.squish),scale*(1-p.squish));c.restore()
+    stamp(sprite,-20*(1+p.squish),-18+36*p.squish,.60*(1+p.squish),.60*(1-p.squish));
+    c.restore();
+    if(magnet>0&&mode!=='fall'){
+      center(mobileIcon,px+18,y-20,.59);
+      for(let j=0;j<2;j++){
+        const d=mod(t*26+j*9,18);
+        c.globalAlpha=1-d/18;
+        for(let i=-4;i<=4;i++)r(px+26+d-i*i*.15,y-21+i*1.5,2,2,'#fff');
+      }
+      c.globalAlpha=1
+    }
   }
   for(let f of fx){
     const v=f.t/f.life;
@@ -259,20 +387,47 @@ function drawRun(){
 }
 function runHud(){
   let safe=document.querySelector('#safe').getBoundingClientRect();
-  let x=safe.left+pad,y=safe.top+pad+size*.5,sc=min(size/20,sw/180);
-  for(let i=0;i<3;i++)center(i<lives?heart:emptyHeart,x+sc*(7+i*15),y,sc);
+  const x=safe.left+pad,y=safe.top+pad+size*.5,sc=min(size/20,sw/190);
+  for(let i=0;i<3;i++)center(i<lives?heart:emptyHeart,x+sc*(7+i*16),y,sc);
+  // Bright frames mark collected tools, bars below show the remaining power.
+  const levels=[Number(shield),glide/glideDuration,magnet/magnetDuration];
+  for(let i=0;i<3;i++){
+    const k=kinds[i],cx=x+(7+i*16)*sc,cy=y+16*sc,lit=kit.has(k);
+    const a=gear[k];
+    box(cx-sc*7,cy-sc*7,sc*14,sc*14,round(sc*2.3),lit?'#8d5025':'#284b7f');
+    box(cx-sc*6,cy-sc*6,sc*12,sc*12,round(sc*2),lit?'#ffe88e':'#4174aa');
+    c.globalAlpha=lit?1:.53;
+    center(a.im,cx,cy,sc*11/max(a.im.width,a.im.height));c.globalAlpha=1;
+    if(levels[i]>0){
+      r(cx-sc*6.5,cy+sc*8,sc*13,sc*2.4,ink);
+      r(cx-sc*6,cy+sc*8.5,sc*12*levels[i],sc*1.4,a.color)
+    }
+  }
   let mid=sw/2;
   center(label(String(score).padStart(4,'0'),white,1,1),mid,y,sc*1.57);
-  let text=label((rings%10)+'/10',gold);
+  const text=label((rings%10)+'/10',gold);
   center(bell,mid-sc*13,y+sc*15,sc*.71);
   center(text,mid+sc*6,y+sc*15,sc);
   if(boost>0){
-    let len=min(140*ui,sw*.6);
-    center(label('叮咚鸡！ 无敌冲刺',gold),mid,y+sc*34,sc*.9);
-    r(mid-len/2,y+sc*45,len,sc*4,ink);r(mid-len/2+sc,y+sc*46,(len-2*sc)*boost/3.6,2*sc,gold)
+    const len=min(100*ui,sw*.36);
+    r(mid-len/2,y+sc*25,len,sc*3.5,ink);
+    r(mid-len/2+sc,y+sc*26,(len-2*sc)*boost/rushDuration,1.5*sc,gold)
+  }
+  if(toast){
+    const a=gear[toast.key],msg=label(a.name+'  '+toast.info,white,1,1,1,false,ink);
+    const s=min(ui*.93,sw/(msg.width+44)),cy=y+sc*40,len=msg.width+28;
+    c.save();c.globalAlpha=clamp(toast.ttl*6,0,1);
+    c.translate(round(mid),round(cy));c.scale(s,s);
+    box(-len/2,-10,len,21,5,ink);box(-len/2+1,-9,len-2,18,4,'#2d507a');
+    box(-len/2+2,-8,len-4,15,4,'#315789');
+    center(a.im,10-len/2,0,16/max(a.im.width,a.im.height));
+    center(msg,9,0);c.restore()
   }
   const bottomY=(sh+(Y+12)*zoom)/2;
-  let hint=seconds<6?'跳过大狗  连按两次可二段跳':'收集10个铃铛  无敌冲刺';
+  let hint=seconds<7?'跳过大狗和大白  连按二段跳':'集齐三件道具  回血加分';
+  if(glide>0)hint='按住滑翔  松开降落';
+  else if(magnet>0)hint='手机自动吸铃铛';
+  else if(floor(seconds/5)%2)hint='收集10个铃铛  无敌冲刺';
   if(boost>0)hint='无敌冲刺！';
   const txt=label(hint,white,1,1,2,false,'#5c2a25');
   center(txt,mid,bottomY,min(ui*.8,sw/(txt.width+12)))
