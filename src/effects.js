@@ -20,7 +20,7 @@ function clearEffects(){
 function sound(key,level,rate=1,spread=.05,delay=0){
   // 'fail': TaranP, horn_fail_wahwah_2 (CC0), trimmed and sped up 1.2x.
   // https://freesound.org/people/TaranP/sounds/362205/
-  const phase=key==='fail'?'over':'run';
+  const phase=key==='fail'?'caught':'run';
   if(mode!==phase||muted||!output||!audioCtx)return;
   if(!foleyBus){
     foleyBus=audioCtx.createGain();foleyBus.connect(output);

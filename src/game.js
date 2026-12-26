@@ -7,9 +7,11 @@ function resize(){
   sw=main.clientWidth;sh=main.clientHeight;
   dpr=min(window.devicePixelRatio||1,3);
   view.width=round(sw*dpr);view.height=round(sh*dpr);
-  c.imageSmoothingEnabled=false;
+  outputView.imageSmoothingEnabled=false;
   zoom=min(sw/222,sh/288);
-  W=ceil(sw/zoom);H=ceil(sh/zoom);Y=round(H*.85);
+  W=round(sw/zoom);H=round(sh/zoom);Y=round(H*.85);
+  scene=document.createElement('canvas');scene.width=W;scene.height=H;
+  c=scene.getContext('2d',{alpha:false});c.imageSmoothingEnabled=false;
   mobile=matchMedia('(pointer:coarse)').matches||sw<600;
   ui=min(sh/288,sw/207);
   size=round(clamp(min(sh*.075,sw*.12),38,78));
@@ -51,22 +53,34 @@ function frame(now){
     }
   }
   if(mode!=='pause'&&mode!=='over')elapsed+=dt;
-  c.setTransform(dpr*zoom,0,0,dpr*zoom,0,0);
+  c.setTransform(1,0,0,1,0,0);
   let active=mode!=='menu'&&!opening;
-  if(active&&shake>0)c.translate(round(sin(shake*116)*shake*8),0);
-  c.save();
-  if(mode==='caught'||mode==='over')chaseCamera();
+
   if(!active||coastMix<1)background(elapsed,active?travel:0);
   if(active&&coastMix>0){
     c.globalAlpha=coastMix;drawCoast(elapsed,travel);c.globalAlpha=1
   }
-  c.restore();
   if(active)drawRun();
   if(opening)drawOpening();
-  c.setTransform(dpr,0,0,dpr,0,0);
+  if(mode==='menu')menuFrog(elapsed);
+  // Magnify the finished scene once. Even the capture close-up uses one
+  // camera for the meadow, the two actors and the ground shadows.
+  const close=mode==='caught'||mode==='over';
+  const k=close?cameraZoom():0;
+  const crop=W/(1+k*min(1.52,W/94-1,H/119-1)),v=crop*H/W;
+  const targetX=startX()+6;
+  const left=clamp(targetX-crop/2,0,W-crop);
+  const top=clamp(Y-v*(.85-.082*k),0,H-v);
+  const dx=active&&shake>0?round(sin(shake*116)*shake*8):0;
+  const m=abs(dx);
+  if(k>0||m>0){
+    c.drawImage(scene,round(left)+m-dx,round(top),round(crop)-2*m,round(v),0,0,W,H)
+  }
+  c.setTransform(1/zoom,0,0,1/zoom,0,0);
   if(mode==='menu'){bestHud();menuArt(elapsed)}
   else if(mode==='pause'||mode==='over')drawPanel();
   else if(mode==='run')runHud();
+  outputView.drawImage(scene,0,0,view.width,view.height);
   requestAnimationFrame(frame)
 }
 view.addEventListener('pointerdown',e=>{

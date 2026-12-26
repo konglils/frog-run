@@ -3,7 +3,7 @@ let opening=null;
 const openingLength=voiceRanges.intro.reduce((s,[from,to])=>s+to-from,0);
 function beginOpening(){
   const voiced=say('intro');
-  opening={last:performance.now(),wall:0,t:0,origin:voiced?voiceUntil-openingLength:null}
+  opening={last:performance.now(),wall:0,t:0,progressAt:0,origin:voiced?voiceUntil-openingLength:null}
 }
 function advanceOpening(now){
   const a=opening;
@@ -11,7 +11,10 @@ function advanceOpening(now){
   // Follow Web Audio across a pause. A muted or unavailable audio device must
   // never leave the user waiting for an 'ended' event.
   if(a.origin!==null&&!muted&&audioCtx){
-    a.t=max(a.t,audioCtx.currentTime-a.origin,a.wall-.3)
+    const audioTime=audioCtx.currentTime-a.origin;
+    if(audioTime>a.t)a.progressAt=a.wall;
+    a.t=max(a.t,audioTime);
+    if(a.wall-a.progressAt>.4)a.t=max(a.t,a.wall-.4)
   }else a.t=max(a.t,a.wall);
   if(a.t>=openingLength){
     // A blocked audio device must not replay a queued call during the run.
@@ -19,21 +22,6 @@ function advanceOpening(now){
     enterCourse()
   }
 }
-const openingHorn=border(make(38,32,()=>{
-  poly('#342c48',6,16,14,16,16,29,12,32,8,31);
-  r(10,21,3,7,'#54608c');r(13,22,3,3,'#ff6331');
-  box(0,10,18,11,2,'#a82c2d');
-  box(0,10,16,8,2,'#ff4729');r(2,11,10,2,'#ffae65');
-  poly('#b6cce3',9,11,29,1,29,28,9,20);
-  poly('#fff8dc',10,11,29,2,26,21,10,18);
-  poly(white,11,11,27,3,26,8,11,14);
-  r(7,10,3,11,'#eb3b20');r(7,11,2,4,'#ff8558');
-  oval(29,14,8,14,'#b61e35');oval(29,13,8,13,'#ff4c2b');
-  oval(30,14,5,11,'#632138');oval(31,15,4,8,'#941f31');
-  oval(28,15,2,5,'#fa6438');r(28,12,2,3,'#ffbd50');
-  r(26,2,4,1,'#ffeaba');r(24,4,2,3,'#ffb868');
-  r(31,3,2,2,'#ff9464')
-}),ink,1,1);
 const shoutArt=make(480,480,()=>{
   const g=c.createRadialGradient(240,240,4,240,240,225);
   g.addColorStop(0,'#cffbf2');g.addColorStop(.36,'#43d6ff');g.addColorStop(.75,'#1599ee');g.addColorStop(1,'#2364cc');
@@ -117,44 +105,40 @@ function drawOpening(){
   }
   beatText(upstairs,.045,my-94,1.04,-.045);
   beatText(comeDown,.812,my-50,1.33,-.028);
-  const unit=min(1,W/274),base=my+min(110,H*.38)*unit;
+  const base=my+110;
   const show=smooth(ramp(0,.25))*(1-smooth(ramp(1.84,2.14)));
   if(show>0){
-    // The megaphone moves with the guard, well away from the runner.
-    c.save();c.translate(mx-(80+96*(1-show))*unit,base);
-    c.globalAlpha=show;c.scale(1.86*unit,1.86*unit);
-    oval(0,0,25,4,'#17428977');
-    c.translate(0,-29+round(pulse));
-    center(guardRun[0],0,0);
-    sleeve(-15,0,-19,9,-6,11);
-    sleeve(12,1,20,10,25,4);
-    c.save();c.translate(12,-7);c.rotate(-.10-.065*pulse);c.scale(1+.075*pulse,1+.055*pulse);
-    stamp(openingHorn,0,-15);
+    const gx=mx-min(86,W*.336)-96*(1-show);
+    const mouth=gx+83,hy=base-53-6*pulse;
+    c.save();c.globalAlpha=show;
+    oval(round(gx),round(base),34,5,'#17428968');
+    const frame=t<.23?floor(t*18):t>1.84?round(4*show):
+      (t>1.20&&t<1.35?min(9,7+floor((t-1.2)*20)):round(3+pulse*3));
+    drawCel('call',frame,gx,base);
     for(let j=-1;j<=1;j++){
-      const from=43+2*pulse,to=from+(j?8:11)*(1+.4*pulse);
-      line(from,j*8,to,j*13,'#ff8315',3);line(from,j*8-1,to,j*13-1,'#ffea32',2);
-      line(from,j*8-1,from+2,j*9-1,white)
+      const from=5+2*pulse,to=from+(j?10:14)*(1+.45*pulse);
+      line(mouth+from,hy+j*12,mouth+to,hy+j*19,'#ed6717',4);
+      line(mouth+from,hy+j*12-2,mouth+to,hy+j*19-2,'#fff055',3);
+      line(mouth+from,hy+j*12-2,mouth+from+3,hy+j*13-2,white,2)
     }
-    c.restore();c.restore()
+    c.restore()
   }
-  // Look up, recoil twice, then scramble into the running pose.
   const flinch=smooth(ramp(.23,.37));
   const hop=(from,to)=>sin(PI*ramp(from,to));
   const recoil=hop(.24,.82)*16+hop(.83,1.49)*22+hop(1.48,1.91)*10;
   const flee=smooth(ramp(1.60,1.85));
-  const x=mx+unit*(55+flinch*12+flee*14+sin(t*52)*flinch*1.8)*flash+(startX()-mx)*exit;
-  const y=my+(base-my-51*unit-recoil*unit)*flash+(Y-20*liftScale()-my)*exit-lift*min(44,H*.145);
-  const scale=(menuScale()/zoom*.93)*(1-enter)+1.27*unit*flash+.50*exit;
-  const land=smooth(ramp(2.18,openingLength));
-  if(land)center(heroShadow,startX(),Y+1,land);
+  const offset=min(W*.292,73)-10+flinch*10+flee*6;
+  const x=mx+offset*flash+(startX()-mx)*exit;
+  const y=(my+38)*(1-enter)+(base-recoil)*flash+Y*exit-lift*min(57,H*.18);
   if(flash>.1){
-    c.save();c.globalAlpha=flash;center(heroShadow,x,base,1.58*unit-recoil*.018);c.restore()
+    c.save();c.globalAlpha=flash;center(heroShadow,x,base,1.58-recoil*.018);c.restore()
   }
-  if(t>.23&&t<1.67)panicMarks(x,y,scale*min(1,flinch*2,(1.67-t)*6),t);
-  c.save();c.translate(round(x),round(y));
-  c.rotate((.13+sin(36*t)*.055)*flinch*flash-.21*lift);
-  const pose=t<.215?'idle':t<1.67?'alarm':t>1.93&&t<2.34?'leap':'run';
-  c.scale(1,1+(liftScale()-1)*exit);
-  center(frog[pose][floor(t*17)%8],0,0,scale);
-  c.restore()
+  if(t>2.19)center(heroShadow,startX(),Y+1,smooth(ramp(2.19,openingLength)));
+  if(t<.215)drawCel('idle',0,x,y);
+  else if(t<1.67){
+    const beat=floor((t-.215)*17);
+    drawCel('alarm',beat<4?beat:4+(beat-4)%8,x,y);
+    if(t>.29)panicMarks(x,y,t,true)
+  }else if(t<1.89)drawCel('dash',(t-1.67)*23,x,y);
+  else drawCel('launch',min(11,floor((t-1.89)*24)),x,y)
 }

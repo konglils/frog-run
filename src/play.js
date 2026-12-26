@@ -47,7 +47,7 @@ let toolIndex,nextTool,jumpIndex=0;
 const startX=()=>round(min(W*.215,124));
 const speed=()=>clamp(W*.426,144,207)+min(148,seconds*3.15)*clamp(W/444,.55,1);
 const result=()=>floor(points);
-const liftScale=()=>clamp(H/288,1,1.19);
+
 function switchMode(m){
   mode=m;layout();
   document.querySelector('#status').textContent={
@@ -57,7 +57,7 @@ function switchMode(m){
 }
 function start(){
   stopVoices();clearEffects();jumpIndex=0;
-  player={h:0,v:0,jumps:0,squish:0};
+  player={h:0,v:0,jumps:0,landing:0};
   items=[];fx=[];
   seconds=travel=score=rings=points=buffer=shake=catchTime=0;
   held=shield=newBest=false;glide=magnet=sets=0;
@@ -88,9 +88,8 @@ function home(){
   opening=null;stopVoices();clearEffects();save('ddBest',best);switchMode('menu')
 }
 function finish(){
-  switchMode('over');
-  stopVoices();clearEffects();
-  if(!document.hidden&&document.hasFocus())sound('fail',.86,1,0);
+  // Keep the failure horn ringing under the score panel.
+  switchMode('over')
 }
 // Spawn one encounter at a time. Between two double jumps, leave time to land.
 function spawn(){
@@ -131,8 +130,8 @@ function spawn(){
 }
 // Sine motion reaches zero speed at each change of direction. Measure the
 // feet once per tick and use the same coordinates for drawing and contact.
-function flightHeight(o){
-  return o.double?45+31*sin(seconds*o.rate+o.phase):16+11*sin(seconds*o.rate+o.phase)
+function flightHeight(o,time=seconds){
+  return o.double?45+31*sin(time*o.rate+o.phase):16+11*sin(time*o.rate+o.phase)
 }
 function checkObstacle(o,dx){
   const p=player;
@@ -193,7 +192,7 @@ function jump(){
   p.jumps++;
   let again=p.jumps===2;
   p.v=again?350:370;
-  p.squish=-.11;
+  p.landing=0;
   if(!again)jumpIndex++;
   jumpSound(again);
   puff(startX()-5,p.h+4,again?9:6,again?'star':'dust')
@@ -252,7 +251,7 @@ function collect(b){
   puff(b.x,b.h,5,'star');showGain(10);
   if(rings%shieldCost===0){
     if(!shield){
-      shield=true;notice('护盾',startX(),player.h+58);
+      shield=true;
       sound('sparkle',.58,1.12);puff(startX(),player.h+23,10,'star')
     }else{
       points+=30;showGain(30)
@@ -271,7 +270,11 @@ function step(dt){
   let p=player;
   moveFX(dt);shake=max(0,shake-dt);
   if(mode==='caught'){
+    const before=catchTime;
     catchTime+=dt;
+    if(before<grabAt&&catchTime>=grabAt&&!document.hidden&&document.hasFocus()){
+      sound('fail',.86,1,0)
+    }
     if(catchTime>=1.83)finish();
     return
   }
@@ -283,11 +286,11 @@ function step(dt){
   p.v-=925*dt;
   if(glide>0&&p.h>0)p.v=max(p.v,held?-31:-320);
   p.h+=p.v*dt;
-  p.squish*=Math.pow(.0004,dt);
+  p.landing=max(0,p.landing-dt);
   buffer=max(0,buffer-dt);
   if(p.h<=0){
     if(p.jumps){
-      sound('land',.31,1.18,.08);puff(startX()-4,2,5,'dust');p.squish=.15
+      sound('land',.31,1.18,.08);puff(startX()-4,2,5,'dust');p.landing=.115
     }
     p.h=p.v=p.jumps=0;
     if(buffer>0){jump();buffer=0}
@@ -340,122 +343,91 @@ const barrier=make(52,52,()=>{
   oval(26,26,22,22,'#2adbff30');r(9,12,3,6,white);r(11,10,4,3,white);
   r(14,8,6,3,white);r(42,34,2,5,white)
 });
-const litShield=border(make(14,16,()=>{
-  poly('#1d76d1',0,3,7,0,14,3,13,11,7,16,1,11);
-  poly('#6cf2ff',0,2,7,0,14,2,12,10,7,14,2,10);
-  poly('#159dff',2,4,7,2,12,4,11,9,7,12,3,9);
-  line(4,7,6,9,white,2);line(6,9,9,5,white,2)
-}),ink);
-const unlitShield=make(litShield.width,litShield.height,()=>{
-  stamp(tint(litShield,'#23375b'),0,0);
-  poly('#5285ae',1,3,8,1,15,3,13,11,8,15,3,11);
-  poly('#2f517b',3,5,8,3,13,5,11,10,8,13,5,10);
-  line(6,8,9,8,'#d3ecff',2)
-});
-const cameraZoom=()=>{const a=clamp((catchTime-.72)/.68,0,1);return a*a*(3-2*a)};
-function chaseCamera(){
-  const k=cameraZoom();
-  c.translate(0,Y-k*H*.082);
-  c.scale(1+1.08*k,1+1.08*k);c.translate(0,-Y)
-}
+// Frame zero of the shared grab strip is the first glove contact.
+const grabAt=.72,catchFPS=22;
+const cameraZoom=()=>{const a=clamp((catchTime-grabAt)/.64,0,1);return a*a*(3-2*a)};
 function drawCapture(){
-  const t=catchTime,u=liftScale(),px=startX();
-  const smooth=(a,b)=>{
-    const v=clamp((t-a)/(b-a),0,1);return v*v*(3-2*v)
-  };
-  const arrive=smooth(.02,.80),grip=smooth(.62,.89),zoomIn=cameraZoom();
-  const stumble=smooth(0,.53),raised=smooth(.87,1.21);
-  const scale=u+(min(3.25,W/92,H/117)-u)*zoomIn;
-  const floorY=Y-H*.082*zoomIn;
-  const base=px+22*stumble;
-  const ax=base+(W*.5-base)*zoomIn;
-  const fx=ax+(1-grip)*sin(t*32)*4+16*scale*zoomIn;
-  const gx=-43+(fx+43-32*scale)*arrive;
-  const gy=floorY+sin(t*28)*(1-arrive)*3;
-  const fy=floorY-(player.hitHeight*(1-stumble)+sin(stumble*PI)*21)*u-
-    (16+sin(t*18)*1.5)*scale*raised;
-  const f=floor(t*19)%8;
+  const t=catchTime,px=startX();
   if(t<.47){
-    c.save();c.globalAlpha=1-smooth(.08,.45);
+    c.save();c.globalAlpha=clamp((.45-t)/.34,0,1);
     const o=player.impact;
-    drawObstacle(o,o.x-speed()*t,seconds+t,u);
+    drawObstacle(o,o.x-speed()*t,seconds+t);
     c.restore();
     for(let i=0;i<11;i++){
       const a=i*PI*2/11,d=14+90*t;
-      center(i%2?spark:twinkle,px+9+d*cos(a),Y-(player.hitHeight+21)*u+d*sin(a),1.07*(1-t/.47))
+      center(i%2?spark:twinkle,px+9+d*cos(a),Y-player.hitHeight-21+d*sin(a),1.07*(1-t/.47))
     }
   }
+  const zoomIn=cameraZoom();
   if(zoomIn){
     r(0,0,W,H,'rgba(37,22,58,'+zoomIn*.23+')');
     for(let i=0;i<14;i++){
-      const a=i*PI/7+t*.26,dist=scale*(44+5*sin(t*12+i));
-      center(i%2?spark:twinkle,ax+cos(a)*dist,gy-scale*32+sin(a)*dist,zoomIn*(.47+.28*sin(i+t*9)))
+      const a=i*PI/7+t*.26,dist=44+5*sin(t*12+i);
+      center(i%2?spark:twinkle,px+6+cos(a)*dist,Y-32+sin(a)*dist,zoomIn*(.47+.28*sin(i+t*9)))
     }
   }
-  center(heroShadow,gx,gy+1,scale*1.45);
-  center(heroShadow,fx,floorY+1,scale*(1-.36*raised));
-  // The far arm goes behind the frog. The nearer glove closes around its belly.
-  c.save();c.translate(gx,gy);c.scale(scale,scale);
-  center(guardRun[arrive<1?f%4:0],0,-35,1.18);
-  if(arrive<1){
-    for(let i=0;i<4;i++)r(-23-i*6,-18-i*7,13,2,'#fff8b9')
+  if(t<grabAt){
+    const stumble=min(1,t/.53),arrive=min(1,t/grabAt);
+    const x=px+22*(1-(1-stumble)**2),y=Y-player.hitHeight*(1-stumble)-sin(stumble*PI)*21;
+    const gx=-37+(px+27)*arrive;
+    center(heroShadow,gx,Y+1,1.22);center(heroShadow,x,Y+1,1-stumble*.1);
+    drawCel('chase',t*22,gx,Y);
+    drawCel('stumble',min(11,t*19),x,y);
+    panicMarks(x,y,t)
+  }else{
+    const frame=min(sheets.grip.count-1,floor((t-grabAt)*catchFPS));
+    const raise=clamp((frame-3)/6,0,1);
+    center(heroShadow,px-10,Y+1,1.35);center(heroShadow,px+22,Y+1,1-.46*raise);
+    drawCel('grip',frame,px-10,Y);
+    panicMarks(px+22,Y-17*raise,t)
   }
-  const reach=sin(t*19)*(1-grip);
-  const gripY=-18-16*raised;
-  sleeve(15,-32,26,-24-11*raised,33+11*grip,gripY-7+8*reach);
-  c.restore();
-  c.save();c.translate(fx,fy-20*scale);c.rotate((1-grip)*(.24+.15*sin(18*t))+.07*sin(27*t));
-  center(frog[grip>.4?'held':'alarm'][f],0,0,(.50+grip*.06)*scale);
-  c.restore();
-  panicMarks(fx,fy-20*scale,.55*scale,t,true);
-  c.save();c.translate(gx,gy);c.scale(scale,scale);
-  sleeve(-15,-32,-6+8*grip,-16-6*raised,7+18*grip-7*reach,gripY-6*reach);
-  if(grip>.75&&raised<.88)for(const x of [20,44])center(spark,x,gripY-5,.94*(1-raised));
-  c.restore()
 }
-function drawObstacle(o,x,t,lift){
-  const dog=o.kind==='dog',h=dog?0:flightHeight(o);
-  const row=floor(t*(dog?12:10))%4;
+function drawObstacle(o,x,t){
+  const dog=o.kind==='dog',h=dog?0:flightHeight(o,t);
   center(heroShadow,x,Y+1,dog?o.size*.96:1-h/145);
   if(dog){
-    const art=dogs[o.style][row];
-    stamp(art,x-art.width*o.size/2,Y-art.height*o.size*lift-(row%2),o.size,o.size*lift)
-  }else{
-    c.save();c.translate(round(x),round(Y-(h+17)*lift));c.scale(-1,lift);
-    center(flyingBird[row],0,0,.61);c.restore()
+    const cadence=clamp(speed()/(o.double?9.4:7.1),21,34);
+    drawCel(o.double?'dire':'hound',travel/(o.double?9.4:7.1)+(t-seconds)*cadence,x,Y);
+    return o.double?80:58
   }
-  return dog?o.size*29:h+37
+  drawCel('flight',t*23+o.phase*2,x,Y-h);
+  return h+37
+}
+function drawRunner(px,y){
+  const p=player;
+  if(p.h>0){
+    const f=p.v>300?1:p.v>220?2:p.v>140?3:p.v>60?4:p.v>0?5:
+      p.v>-85?6:p.v>-155?7:p.v>-235?8:9;
+    drawCel('jump',f,px,y)
+  }else if(p.landing>0){
+    drawCel('jump',min(12,10+floor((.115-p.landing)*26)),px,y)
+  }else drawCel('run',travel/8,px,y)
 }
 function drawRun(){
-  const px=startX(),t=seconds,lift=liftScale();
+  const px=startX(),t=seconds;
   if(mode==='caught'||mode==='over'){drawCapture();return}
   for(const o of items){
     if(o.kind==='dog'||o.kind==='chick'){
-      const top=drawObstacle(o,o.x,t,lift);
+      const top=drawObstacle(o,o.x,t);
       if(o.double&&o.x>px+speed()*.13){
-        center(doubleMark,o.x,Y-(top+11)*lift+sin(t*9)*2)
+        center(doubleMark,o.x,Y-(top+11)+sin(t*9)*2)
       }
     }else if(o.kind==='bell'){
       const v=sin(t*5+o.x*.05);
-      if(o.pulled)center(twinkle,o.x,Y-o.h*lift,.62);
-      center(bell,o.x,Y-o.h*lift+v*1.6);
-      if(v>.45)center(twinkle,o.x-6,Y-o.h*lift-6,.47)
-    }else pickupSprite(o,lift)
+      if(o.pulled)center(twinkle,o.x,Y-o.h,.62);
+      center(bell,o.x,Y-o.h+v*1.6);
+      if(v>.45)center(twinkle,o.x-6,Y-o.h-6,.47)
+    }else pickupSprite(o)
   }
-  const p=player,y=Y-p.h*lift;
-  const pose=p.h>0?'leap':'run',phase=floor(t*18)%8;
+  const p=player,y=Y-p.h;
   center(heroShadow,px,Y+1,clamp(1-p.h/140,.42,1));
-  if(shield)center(barrier,px,y-21*lift,lift*(1+.035*sin(t*7)));
+  if(shield)center(barrier,px,y-21);
   if(glide>0&&p.h>0){
-    const top=y-56*lift+sin(t*6);
+    const top=y-56+sin(t*6);
     line(px+7,y-20,px,top,ink,3);line(px+8,y-20,px,top,gold,1);
     center(canopy,px,top-3,held?1.75:1.38)
   }
-  c.save();c.translate(round(px),round(y));
-  c.scale(1+p.squish,(1-p.squish)*lift);
-  c.rotate(p.h>0?-p.v*.00041:.065);
-  stamp(frog[pose][phase],-18,-40-(p.h===0?phase%2:0),.5);
-  c.restore();
+  drawRunner(px,y);
   if(magnet>0){
     center(mobileIcon,px+18,y-20,.59);
     for(let j=0;j<2;j++){
@@ -469,22 +441,19 @@ function drawRun(){
     const v=f.t/f.life;
     if(f.kind==='label'){
       c.globalAlpha=min(1,3*v);
-      center(label(f.str,gold),f.x,Y-f.h*lift,.94);c.globalAlpha=1;
+      center(label(f.str,gold),f.x,Y-f.h,.94);c.globalAlpha=1;
     }else if(f.kind==='star'){
-      center(spark,f.x,Y-f.h*lift,.58*v)
-    }else r(f.x,Y-f.h*lift,3*v,3*v,'#fffcdfae')
+      center(spark,f.x,Y-f.h,.58*v)
+    }else r(f.x,Y-f.h,3*v,3*v,'#fffcdfae')
   }
 }
 function runHud(){
   let safe=document.querySelector('#safe').getBoundingClientRect();
-  const x=safe.left+pad,y=safe.top+pad+size*.5,sc=min(size/20,sw/190);
-  const shieldIcon=shield?litShield:unlitShield;
-  center(shieldIcon,x+8*sc,y,sc);
-  stamp(label(shield?'护盾已激活':'无护盾',shield?gold:white,1,1),x+19*sc,y-5*sc,sc*.73);
-  // Bright frames mark collected tools, bars below show the remaining power.
+  const x=safe.left+pad,y=safe.top+pad+size*.5,sc=zoom;
+  // The card and bubble already show protection. No second status badge.
   const levels=[Number(shield&&kit.has('id')),glide/glideDuration,magnet/magnetDuration];
   for(let i=0;i<3;i++){
-    const k=kinds[i],cx=x+(7+i*16)*sc,cy=y+16*sc,lit=kit.has(k);
+    const k=kinds[i],cx=x+(7+i*16)*sc,cy=y,lit=kit.has(k);
     const a=gear[k];
     box(cx-sc*7,cy-sc*7,sc*14,sc*14,round(sc*2.3),lit?'#8d5025':'#284b7f');
     box(cx-sc*6,cy-sc*6,sc*12,sc*12,round(sc*2),lit?'#ffe88e':'#4174aa');
@@ -502,7 +471,7 @@ function runHud(){
   center(text,mid+sc*6,y+sc*15,sc);
   if(toast){
     const a=gear[toast.key],msg=label(a.name+'  '+toast.info,white,1,1,1,false,ink);
-    const s=min(ui*.93,sw/(msg.width+44)),cy=y+sc*40,len=msg.width+28;
+    const s=zoom,cy=y+sc*37,len=msg.width+28;
     c.save();c.globalAlpha=clamp(toast.ttl*6,0,1);
     c.translate(round(mid),round(cy));c.scale(s,s);
     box(-len/2,-10,len,21,5,ink);box(-len/2+1,-9,len-2,18,4,'#2d507a');
@@ -511,14 +480,14 @@ function runHud(){
     center(msg,9,0);c.restore()
   }
   const bottomY=(sh+(Y+12)*zoom)/2;
-  let hint=seconds<4?'跳过大狗和叮咚鸡':floor(seconds/5)%2?'集齐三件道具  加分':'集齐'+shieldCost+'个铃铛  护盾';
+  let hint=seconds<4?'跳过大狗和叮咚鸡':floor(seconds/5)%2?'集齐三件道具  加分':'收集铃铛  加分';
   if(glide>0)hint='按住滑翔  松开降落';
   else if(magnet>0)hint='手机自动吸铃铛';
   if(items.some(o=>o.double&&o.x>startX()-10&&o.x<startX()+speed()*1.65)){
     hint='双箭头  空中再按一次'
   }
   const txt=label(hint,white,1,1,2,false,'#5c2a25');
-  center(txt,mid,bottomY,min(ui*.8,sw/(txt.width+12)))
+  center(txt,mid,bottomY,zoom)
 }
 const panel=make(166,174,()=>{
   box(0,0,166,174,9,ink);box(2,2,162,167,8,'#e29457');

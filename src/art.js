@@ -1,6 +1,8 @@
 // Drawing helpers. All source art uses integer pixels.
 const main=document.querySelector('main'),view=document.querySelector('#view');
 let c=view.getContext('2d',{alpha:false}), W,H,Y,dpr,zoom,sw,sh;
+const outputView=c;
+let scene;
 const ink='#41202b', coffee='#703528', white='#fffdf1',gold='#ffda39',red='#ef3f2b';
 const {round,ceil,floor,sin,cos,abs,max,min,sqrt,PI}=Math;
 const clamp=(v,a,b)=>max(a,min(b,v)),mod=(v,m)=>((v%m)+m)%m;

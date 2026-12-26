@@ -105,9 +105,16 @@ const touchTip=label('轻点跳跃  再点二段跳',white,1,1,2,false,'#5c2a25'
 function menuScale(){
   return min(sh/288*1.02,sw/141,(sh*.29-min(ui*1.05,sw/220)*34)/42)
 }
+function menuFrog(time){
+  const portrait=H>400;
+  const blink=mod(time,3.45)>3.31;
+  const k=floor(time*(previewVoice?12:6))%14;
+  const frame=blink?8:mod(time,3.45)<.10?9:(k<=7?k:14-k);
+  drawCel(portrait?'portrait':'idle',frame,W/2,H*.495+(portrait?54:37)-round(voiceLevel()*4))
+}
 function menuArt(time){
-  const u=ui,mx=sw/2,cy=sh*.495,ty=sh*.205,runner=frog;
-  const hero=runner.idle[floor(time*(previewVoice?10:5))%8];
+  const u=ui,mx=sw/2,cy=sh*.495,ty=sh*.205;
+
   let level=voiceLevel(),y=cy+round(sin(time*3.5)*3+(previewVoice?4-level*4:0))*u;
   let ts=min(u*1.06,sw/240),subY=ty+ts*34;
   center(title,mx,ty,ts);
@@ -119,7 +126,7 @@ function menuArt(time){
     r(a-5*ts,subY-ts,10*ts,2*ts,white)
   }
   let scale=menuScale();
-  center(time%3.5>3.36?runner.blink[0]:hero,mx,y,scale*.93);
+
   if(previewVoice){
     for(let i=-2;i<=2;i++){
       const h=round(1+(3-abs(i))*level*3);
@@ -135,14 +142,14 @@ function menuArt(time){
     center(i>=4?twinkle:spark,mx+x*scale,cy+dy*scale,scale*s*(.91+.13*sin(i*2+time*4)));
   }
   let tip=mobile?touchTip:introTip;
-  center(tip,mx,(sh+(Y+12)*zoom)*.5,min(u*.80,sw/(tip.width+18)));
+  center(tip,mx,(sh+(Y+12)*zoom)*.5,zoom);
 }
 function bestHud(){
   let safe=document.querySelector('#safe').getBoundingClientRect();
-  let x=pad+safe.left,y=pad+safe.top+size*.5,scale=min(size/22,(sw-size*2.4-pad*2)/91);
+  let x=pad+safe.left,y=pad+safe.top+size*.5,scale=zoom;
   center(trophy,x+scale*8,y,scale);
   let txt=label('最高分',white,1,1,2,false);
-  stamp(txt,x+scale*20,y-5.3*scale,scale*.76);
+  stamp(txt,x+scale*20,y-7*scale,scale);
   let score=label(String(best).padStart(4,'0'),gold,1,1);
-  stamp(score,x+scale*52,y-5.5*scale,scale*1.08)
+  stamp(score,x+scale*63,y-5*scale,scale)
 }

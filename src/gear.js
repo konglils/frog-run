@@ -49,13 +49,12 @@ for(const v of Object.values(gear)){
   v.shiny=border(v.im,white,1);
   v.badge=label(v.name,white,1,1,1,false,'#32263f')
 }
-function pickupSprite(o,lift){
-  const a=gear[o.kind],x=o.x,y=Y-o.h*lift+sin(seconds*4+o.x*.014)*2;
-  const u=sin(seconds*6)*.05+1;
+function pickupSprite(o){
+  const a=gear[o.kind],x=o.x,y=Y-o.h+sin(seconds*4+o.x*.014)*2;
+
   // A gold glint and a white outline distinguish tools from bells.
   center(spark,x-17,y-7,.7+sin(seconds*7)*.2);
   center(twinkle,x+16,y+6,.7+cos(seconds*7)*.2);
-  c.save();c.translate(round(x),round(y));c.rotate((o.kind==='phone'?.18:-.12)+sin(seconds*3)*.09);
-  center(a.shiny,0,0,u);c.restore();
-  center(a.badge,x,y-25,.86)
+  center(a.shiny,x,y);
+  center(a.badge,x,y-25)
 }
